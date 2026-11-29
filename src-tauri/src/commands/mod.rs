@@ -2,7 +2,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
+#[cfg(target_os = "linux")]
+use tauri::{PhysicalUnit, PixelUnit, WindowSizeConstraints};
 use uuid::Uuid;
 
 use crate::card_presets::PresetInfo;
@@ -17,6 +19,156 @@ use crate::AppState;
 #[tauri::command]
 pub fn set_panel_visible(app: AppHandle, visible: bool) {
     crate::tray::set_panel_visible(&app, visible);
+}
+
+#[cfg(target_os = "linux")]
+const RESIZE_WAIT_TIMEOUT: Duration = Duration::from_millis(200);
+
+/// 监听窗口实际 Resized 事件的轻量等待器（仅 Linux 使用）。
+/// GTK3 下 `resize()` 排入下一布局帧而 `move()` 立即发送给 X11/WM，
+/// 缩小窗口时必须等目标尺寸在 OS 生效后再移动，否则 WM 会按旧尺寸将坐标往回夹。
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+pub struct ResizeWaiters {
+    channels: std::sync::Mutex<
+        std::collections::HashMap<String, tokio::sync::watch::Sender<(u64, PhysicalSize<u32>)>>,
+    >,
+}
+
+#[cfg(target_os = "linux")]
+impl ResizeWaiters {
+    fn channel(&self, label: &str) -> tokio::sync::watch::Sender<(u64, PhysicalSize<u32>)> {
+        let mut map = self.channels.lock().expect("ResizeWaiters 锁中毒");
+        map.entry(label.to_string())
+            .or_insert_with(|| tokio::sync::watch::channel((0, PhysicalSize::new(0, 0))).0)
+            .clone()
+    }
+
+    pub fn notify(&self, label: &str, size: PhysicalSize<u32>) {
+        let tx = {
+            let map = self.channels.lock().expect("ResizeWaiters 锁中毒");
+            map.get(label).cloned()
+        };
+        if let Some(tx) = tx {
+            tx.send_modify(|(seq, cur)| {
+                *seq += 1;
+                *cur = size;
+            });
+        }
+    }
+
+    pub fn subscribe(
+        &self,
+        label: &str,
+    ) -> (u64, tokio::sync::watch::Receiver<(u64, PhysicalSize<u32>)>) {
+        let rx = self.channel(label).subscribe();
+        let start_seq = rx.borrow().0;
+        (start_seq, rx)
+    }
+
+    pub async fn wait_until_shrunk(
+        start_seq: u64,
+        mut rx: tokio::sync::watch::Receiver<(u64, PhysicalSize<u32>)>,
+        target: PhysicalSize<u32>,
+        timeout: Duration,
+    ) -> bool {
+        // 容忍 ±1px：HiDPI 物理/逻辑换算取整可能差 1px，避免无意义等到超时。
+        let max_w = target.width.saturating_add(1);
+        let max_h = target.height.saturating_add(1);
+        matches!(
+            tokio::time::timeout(
+                timeout,
+                rx.wait_for(|(seq, sz)| {
+                    *seq > start_seq && sz.width <= max_w && sz.height <= max_h
+                }),
+            )
+            .await,
+            Ok(Ok(_))
+        )
+    }
+}
+
+fn is_shrinking(cur: PhysicalSize<u32>, target: PhysicalSize<u32>) -> bool {
+    target.width < cur.width || target.height < cur.height
+}
+
+#[cfg(target_os = "linux")]
+fn apply_fixed_constraints(
+    win: &tauri::WebviewWindow,
+    size: PhysicalSize<u32>,
+) -> Result<(), AppError> {
+    let w: PixelUnit = PhysicalUnit::new(i32::try_from(size.width).unwrap_or(i32::MAX)).into();
+    let h: PixelUnit = PhysicalUnit::new(i32::try_from(size.height).unwrap_or(i32::MAX)).into();
+    win.set_size_constraints(WindowSizeConstraints {
+        min_width: Some(w),
+        min_height: Some(h),
+        max_width: Some(w),
+        max_height: Some(h),
+    })
+    .map_err(|e| AppError::msg(format!("设置窗口尺寸约束失败：{e}")))
+}
+
+/// 原子语义地把窗口调整到指定物理矩形，按缩放方向决定 size/position 顺序：
+/// - 缩小时：先设新尺寸（Linux 上同步更新 min=max 约束并等待 Resized 生效），再移动；
+/// - 放大或尺寸不变时：先移到新左上角，再改尺寸，避免在旧位置外扩越过屏边。
+#[tauri::command]
+pub async fn set_window_bounds(
+    app: AppHandle,
+    label: String,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<(), AppError> {
+    let win = app
+        .get_webview_window(&label)
+        .ok_or_else(|| AppError::msg(format!("窗口不存在：{label}")))?;
+    let target_size = PhysicalSize::new(width.max(1), height.max(1));
+    let target_pos = PhysicalPosition::new(x, y);
+    let cur_size = win.outer_size().unwrap_or(target_size);
+
+    #[cfg(target_os = "linux")]
+    let fixed_window = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .any(|w| w.label == label && !w.resizable);
+
+    if is_shrinking(cur_size, target_size) {
+        #[cfg(target_os = "linux")]
+        let waiter = if win.is_visible().unwrap_or(false) {
+            app.try_state::<ResizeWaiters>().map(|w| w.subscribe(&label))
+        } else {
+            None
+        };
+
+        #[cfg(target_os = "linux")]
+        if fixed_window {
+            apply_fixed_constraints(&win, target_size)?;
+        }
+        win.set_size(target_size)
+            .map_err(|e| AppError::msg(format!("调整窗口尺寸失败：{e}")))?;
+
+        #[cfg(target_os = "linux")]
+        if let Some((start_seq, rx)) = waiter {
+            let _ = ResizeWaiters::wait_until_shrunk(start_seq, rx, target_size, RESIZE_WAIT_TIMEOUT)
+                .await;
+        }
+
+        win.set_position(target_pos)
+            .map_err(|e| AppError::msg(format!("移动窗口位置失败：{e}")))?;
+    } else {
+        win.set_position(target_pos)
+            .map_err(|e| AppError::msg(format!("移动窗口位置失败：{e}")))?;
+        #[cfg(target_os = "linux")]
+        if fixed_window {
+            apply_fixed_constraints(&win, target_size)?;
+        }
+        win.set_size(target_size)
+            .map_err(|e| AppError::msg(format!("调整窗口尺寸失败：{e}")))?;
+    }
+    Ok(())
 }
 
 /// 确保浏览器与 CDP 就绪，返回可展示的连接状态。
@@ -634,8 +786,75 @@ fn needs_navigate(current_chat_id: &str, target_chat_id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{cleanup_old_pasted, needs_navigate};
+    use super::{cleanup_old_pasted, is_shrinking, needs_navigate};
     use std::time::{Duration, SystemTime};
+    use tauri::PhysicalSize;
+
+    #[test]
+    fn shrinking_detects_either_axis_reduction() {
+        assert!(is_shrinking(
+            PhysicalSize::new(320, 200),
+            PhysicalSize::new(132, 56)
+        ));
+        assert!(is_shrinking(
+            PhysicalSize::new(320, 512),
+            PhysicalSize::new(320, 116)
+        ));
+        assert!(is_shrinking(
+            PhysicalSize::new(320, 116),
+            PhysicalSize::new(132, 200)
+        ));
+        assert!(!is_shrinking(
+            PhysicalSize::new(132, 56),
+            PhysicalSize::new(320, 116)
+        ));
+        assert!(!is_shrinking(
+            PhysicalSize::new(132, 56),
+            PhysicalSize::new(132, 56)
+        ));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn resize_waiter_skips_stale_sizes_and_wakes_on_target() {
+        let waiters = super::ResizeWaiters::default();
+        let (start_seq, rx) = waiters.subscribe("panel");
+        let handle = tokio::spawn(async move {
+            super::ResizeWaiters::wait_until_shrunk(
+                start_seq,
+                rx,
+                PhysicalSize::new(132, 56),
+                Duration::from_millis(500),
+            )
+            .await
+        });
+
+        // 尚未缩小到目标前不应提前放行。
+        tokio::task::yield_now().await;
+        waiters.notify("panel", PhysicalSize::new(320, 200));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!handle.is_finished(), "收到旧大尺寸不应提前唤醒");
+
+        // 真正缩到目标（含 ±1px 容差）后立即唤醒。
+        waiters.notify("panel", PhysicalSize::new(132, 56));
+        let matched = handle.await.expect("等待任务不应 panic");
+        assert!(matched, "收到缩小后尺寸应正常唤醒");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn resize_waiter_times_out_when_no_event_arrives() {
+        let waiters = super::ResizeWaiters::default();
+        let (start_seq, rx) = waiters.subscribe("panel");
+        let matched = super::ResizeWaiters::wait_until_shrunk(
+            start_seq,
+            rx,
+            PhysicalSize::new(132, 56),
+            Duration::from_millis(20),
+        )
+        .await;
+        assert!(!matched, "超时后应安全返回而非永久挂起");
+    }
 
     // 已在目标会话：跳过整页导航，避免连续追问时重载页面。
     #[test]

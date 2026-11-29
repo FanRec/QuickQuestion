@@ -11,6 +11,17 @@ export function setPanelVisible(visible: boolean): Promise<void> {
   return invoke<void>("set_panel_visible", { visible });
 }
 
+/** 调整窗口位置与尺寸（物理像素）；后端按缩放方向与平台约束保证变更顺序。 */
+export function setWindowBounds(input: {
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}): Promise<void> {
+  return invoke<void>("set_window_bounds", input);
+}
+
 /** 发送消息。会话编排在后端完成；前端只表达"是否要开新会话"的意图。 */
 export function sendMessage(input: {
   text: string;

@@ -2,10 +2,9 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   currentMonitor,
   getCurrentWindow,
-  PhysicalPosition,
-  PhysicalSize,
   primaryMonitor,
 } from "@tauri-apps/api/window";
+import { setWindowBounds } from "./api";
 
 export type WindowLabel = "panel" | "main" | "composer";
 
@@ -71,6 +70,18 @@ function rememberGeometry(label: WindowLabel, g: Geometry) {
   recentWrites.set(label, writes);
 }
 
+/** 统一写入目标几何与回显队列后再调后端，避免晚到的 Moved 回显在 IPC 返回前到达而被误判。 */
+async function applyWindowBounds(
+  label: WindowLabel,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
+  rememberGeometry(label, { x, y, w, h });
+  await setWindowBounds({ label, x, y, width: w, height: h });
+}
+
 /** 缓存优先；无记录时（启动后首次操作）回退到实测。 */
 async function knownGeometry(label: WindowLabel): Promise<Geometry> {
   const known = geometries.get(label);
@@ -112,9 +123,7 @@ export function placePanelBottomRight(height: number) {
     const pad = Math.round(16 * s);
     const x = area.x + area.w - w - pad;
     const y = area.y + area.h - h - pad;
-    await win.setSize(new PhysicalSize(w, h));
-    await win.setPosition(new PhysicalPosition(x, y));
-    rememberGeometry("panel", { x, y, w, h });
+    await applyWindowBounds("panel", x, y, w, h);
   });
 }
 
@@ -145,9 +154,7 @@ export function placeComposer(anchor: ComposerAnchor, height: number, width = PA
     }
     y = Math.max(area.y + pad, y);
 
-    await win.setSize(new PhysicalSize(w, h));
-    await win.setPosition(new PhysicalPosition(x, y));
-    rememberGeometry("composer", { x, y, w, h });
+    await applyWindowBounds("composer", x, y, w, h);
   });
 }
 
@@ -163,9 +170,7 @@ export function resizeComposerKeepingBottom(height: number, width = PANEL_W) {
     if (g.w === w && g.h === h) return;
     const x = g.x;
     const y = g.y + g.h - h;
-    await win.setSize(new PhysicalSize(w, h));
-    await win.setPosition(new PhysicalPosition(x, y));
-    rememberGeometry("composer", { x, y, w, h });
+    await applyWindowBounds("composer", x, y, w, h);
   });
 }
 
@@ -184,8 +189,6 @@ export function resizePanelKeepingAnchor(height: number, width = PANEL_W) {
     if (g.w === w && g.h === h) return;
     const x = g.x + g.w - w;
     const y = g.y + g.h - h;
-    await win.setSize(new PhysicalSize(w, h));
-    await win.setPosition(new PhysicalPosition(x, y));
-    rememberGeometry("panel", { x, y, w, h });
+    await applyWindowBounds("panel", x, y, w, h);
   });
 }

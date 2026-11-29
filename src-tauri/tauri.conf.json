@@ -12,6 +12,7 @@
     "windows": [
       {
         "label": "panel",
+        "create": false,
         "url": "index.html?window=panel",
         "title": "QuickQuestion",
         "width": 132,
@@ -26,6 +27,7 @@
       },
       {
         "label": "composer",
+        "create": false,
         "url": "index.html?window=composer",
         "title": "QuickQuestion",
         "width": 320,

@@ -105,11 +105,52 @@ impl AppState {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let state = Arc::new(AppState::new().expect("初始化数据库失败"));
-    tauri::Builder::default()
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(state)
+        .manage(state);
+
+    #[cfg(target_os = "linux")]
+    {
+        builder = builder
+            .manage(commands::ResizeWaiters::default())
+            .on_window_event(|window, event| {
+                if let tauri::WindowEvent::Resized(size) = event {
+                    if let Some(waiters) = window.try_state::<commands::ResizeWaiters>() {
+                        waiters.notify(window.label(), *size);
+                    }
+                }
+            });
+    }
+
+    builder
         .setup(|app| {
+            // create=false 的固定小窗（panel / composer）延后到这里创建：
+            // 在 Linux GTK3 下，resizable=false 且未设约束的窗口会被强制撑到最小 200×200，
+            // 且 tao 会在首次 configure-event 把 resizable 覆写回 false；
+            // 改以 resizable=true + min=max 锁定目标尺寸即可避开该下限，同时不影响 Windows/macOS。
+            let deferred: Vec<_> = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .filter(|w| !w.create)
+                .cloned()
+                .collect();
+            for conf in deferred {
+                #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+                let mut conf = conf;
+                #[cfg(target_os = "linux")]
+                if !conf.resizable {
+                    conf.resizable = true;
+                    conf.min_width = Some(conf.width);
+                    conf.min_height = Some(conf.height);
+                    conf.max_width = Some(conf.width);
+                    conf.max_height = Some(conf.height);
+                }
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?.build()?;
+            }
             tray::setup(app)?;
             // 全局唤起输入条：快捷键来自设置（默认 Alt+Q）。
             // 注册失败（被别的软件占用）不能让应用起不来，只记日志。
@@ -144,6 +185,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::set_panel_visible,
+            commands::set_window_bounds,
             commands::browser_status,
             commands::send_message,
             commands::cancel_message,
