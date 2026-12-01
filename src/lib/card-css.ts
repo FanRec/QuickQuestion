@@ -167,8 +167,10 @@ body{margin:0}
   content:"";position:absolute;left:0;top:8px;bottom:8px;width:9px;
   border-radius:5px;background:var(--qq-badge);
 }
-.qq-content>.qq-title+p{margin-top:2px;color:var(--qq-muted);font-size:21px}
+.qq-content>.qq-title+p,.qq-content>.qq-question+p{margin-top:2px;color:var(--qq-muted);font-size:21px}
 .qq-content p{margin:10px 0}
+.qq-question{margin:12px 0 4px;font-size:20px;color:var(--qq-muted);--qq-code-size:16px}
+.qq-question-prose p{margin:6px 0}
 .qq-content strong{color:var(--qq-title);font-weight:700}
 .qq-content :not(pre)>code{
   padding:2px 6px;border-radius:5px;background:var(--qq-code-bg);
@@ -205,7 +207,7 @@ body{margin:0}
   margin:20px 0 26px;padding:20px 26px;
   border-radius:18px;background:var(--qq-code-bg);
 }
-.qq-code-line{display:flex;align-items:flex-start;font:18px/1.7 Consolas,"SF Mono",monospace}
+.qq-code-line{display:flex;align-items:flex-start;font:var(--qq-code-size,18px)/1.7 Consolas,"SF Mono",monospace}
 .qq-code-no{
   flex:none;width:36px;margin-right:18px;text-align:right;
   color:var(--qq-gutter);user-select:none;

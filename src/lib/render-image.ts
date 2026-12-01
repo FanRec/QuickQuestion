@@ -36,19 +36,25 @@ md.renderer.rules.heading_close = (tokens, idx) => {
   return "";
 };
 
-md.renderer.rules.fence = (tokens, idx) => {
-  const token = tokens[idx];
-  const lang = token.info.trim().split(/\s+/)[0] ?? "";
-  const code = token.content.replace(/\n$/, "");
-  // 行号与代码放在同一 flex 行：pre-wrap 折行时行号固定在行首，不会与后续行错位。
+/** 代码块统一渲染：行号与代码同处一行，语言缺失时自动推断。 */
+function renderCodeBlock(code: string, lang: string): string {
+  const source = code.replace(/\n$/, "");
+  let language = lang && hljs.getLanguage(lang) ? lang : "";
+  if (!language && source.trim()) {
+    try {
+      language = hljs.highlightAuto(source).language || "";
+    } catch {
+      language = "";
+    }
+  }
   // 逐行高亮，避免按字符串切行把 hljs 的 <span> 标签切断。
-  const lines = code.split("\n");
-  const rows = lines
+  const rows = source
+    .split("\n")
     .map((line, i) => {
       let html: string;
       try {
-        html = lang && hljs.getLanguage(lang)
-          ? hljs.highlight(line, { language: lang, ignoreIllegals: true }).value
+        html = language
+          ? hljs.highlight(line, { language, ignoreIllegals: true }).value
           : escapeText(line);
       } catch {
         html = escapeText(line);
@@ -57,7 +63,96 @@ md.renderer.rules.fence = (tokens, idx) => {
     })
     .join("");
   return `<div class="qq-code">${rows}</div>`;
+}
+
+md.renderer.rules.fence = (tokens, idx) => {
+  const token = tokens[idx];
+  const lang = token.info.trim().split(/\s+/)[0] ?? "";
+  return renderCodeBlock(token.content, lang);
 };
+
+const CODE_LINE_RE =
+  /(?:[;{}]|=>|\b(?:public|private|protected|static|return|import|package|def|class|function|const|let|var|if|for|while|try|catch|new|void|int|String|Object)\b)|^\s*(?:\/\/|\/\*|\*|@|#)/i;
+
+function looksLikeCodeLine(line: string): boolean {
+  const s = line.trim();
+  return !!s && CODE_LINE_RE.test(s);
+}
+
+/** 围栏代码，或多数行带代码特征的多行文本，都按代码问题处理。 */
+function isCodeQuestion(text: string): boolean {
+  if (/```/.test(text)) return true;
+  const lines = text.split("\n").filter((line) => line.trim());
+  if (lines.length < 3) return false;
+  return lines.filter(looksLikeCodeLine).length / lines.length >= 0.6;
+}
+
+function renderQuestionBody(text: string): string {
+  const out: string[] = [];
+  let prose: string[] = [];
+  let code: string[] = [];
+  let lang = "";
+  let inFence = false;
+  const flushProse = () => {
+    if (!prose.length) return;
+    // 问题区里的 # 不当作卡片章节徽标，去掉标题标记后按普通段落渲染。
+    const safe = prose.join("\n").replace(/^(#{1,6})\s+/gm, "");
+    if (safe.trim()) out.push(`<div class="qq-question-prose">${md.render(safe, { sectionNo: 0 })}</div>`);
+    prose = [];
+  };
+  const flushCode = () => {
+    if (!code.length) return;
+    out.push(renderCodeBlock(code.join("\n"), lang));
+    code = [];
+    lang = "";
+  };
+  for (const line of text.split("\n")) {
+    const fence = /^\s*```\s*(\S*).*$/.exec(line);
+    if (fence) {
+      if (inFence) {
+        flushCode();
+        inFence = false;
+      } else {
+        flushProse();
+        inFence = true;
+        lang = fence[1] ?? "";
+      }
+      continue;
+    }
+    if (inFence) code.push(line);
+    else prose.push(line);
+  }
+  if (inFence) flushCode();
+  flushProse();
+  return `<div class="qq-question">${out.join("")}</div>`;
+}
+
+interface QuestionParts {
+  title: string;
+  bodyHtml: string;
+}
+
+function renderQuestion(question: string): QuestionParts {
+  const text = question.trim();
+  if (!text) return { title: "[图片]", bodyHtml: "" };
+  if (!isCodeQuestion(text)) return { title: text, bodyHtml: "" };
+
+  const lines = text.split("\n");
+  const firstFence = lines.findIndex((line) => /^\s*```/.test(line));
+  const headEnd = firstFence === -1 ? lines.length : firstFence;
+  let headIdx = 0;
+  while (headIdx < headEnd && !lines[headIdx].trim()) headIdx++;
+  const head = lines[headIdx]?.trim() ?? "";
+
+  let title = "问题中的代码";
+  let body = text;
+  if (head && head.length <= 40 && !looksLikeCodeLine(head)) {
+    title = head;
+    body = [...lines.slice(0, headIdx), ...lines.slice(headIdx + 1)].join("\n");
+  }
+  if (firstFence === -1) body = `\`\`\`\n${body}\n\`\`\``;
+  return { title, bodyHtml: renderQuestionBody(body) };
+}
 
 md.renderer.rules.blockquote_open = () => '<blockquote class="qq-quote">';
 md.renderer.rules.blockquote_close = () => "</blockquote>";
@@ -81,10 +176,11 @@ export async function markdownToPng(
 ): Promise<RenderedImage> {
   const env: CardEnv = { sectionNo: 0 };
   const answerHtml = md.render(answer, env);
-  const title = escapeText(question.trim() || "[图片]");
+  const questionParts = renderQuestion(question);
   const bodyHtml =
     `<div class="qq-frame" data-qq-theme="${theme}"><div class="qq-card">` +
-    `<div class="qq-content"><h1 class="qq-title">${title}</h1>${answerHtml}</div>` +
+    `<div class="qq-content"><h1 class="qq-title">${escapeText(questionParts.title)}</h1>` +
+    `${questionParts.bodyHtml}${answerHtml}</div>` +
     '<div class="qq-decor-top"></div><div class="qq-decor-bottom"></div><div class="qq-mascot"></div>' +
     "</div></div>";
 
