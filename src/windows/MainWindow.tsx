@@ -14,6 +14,7 @@ import {
   deleteSession,
   errKind,
   errText,
+  getExchange,
   listExchanges,
   listSessions,
   rememberSession,
@@ -196,8 +197,7 @@ export function MainWindow() {
       onSelect((id) => {
         // 从悬浮面板「打开」过来：定位到该问答所属会话与那条问答。
         setPanel("list");
-        void listExchanges().then((all) => {
-          const hit = all.find((e) => e.id === id);
+        void getExchange(id).then((hit) => {
           if (hit) {
             setCurrentId(hit.sessionId);
             setSelectedId(hit.id);

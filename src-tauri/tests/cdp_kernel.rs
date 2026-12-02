@@ -13,7 +13,7 @@ async fn browser_connects_and_reads_deepseek_page() {
     manager
         .ensure_ready()
         .await
-        .expect("浏览器应能启动或复用");
+        .expect("浏览器应能启动");
 
     let client = quickquestion_lib::cdp::CdpClient::connect(manager.port())
         .await

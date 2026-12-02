@@ -632,7 +632,13 @@ pub fn delete_exchange(state: State<'_, Arc<AppState>>, id: String) -> Result<()
     state.store.delete(&id)
 }
 
-/// 生成复制文本：`## 问题\n回复`；剪贴板写入由前端完成。
+/// 按 id 取单条问答：贴片与跨窗口定位只需要这一条，不必传输全量历史。
+#[tauri::command]
+pub fn get_exchange(state: State<'_, Arc<AppState>>, id: String) -> Result<Option<Exchange>, AppError> {
+    state.store.get(&id)
+}
+
+/// 生成复制文本：`## 短标题\n完整问题\n回复`；剪贴板写入由前端完成。
 #[tauri::command]
 pub fn copy_markdown(state: State<'_, Arc<AppState>>, id: String) -> Result<String, AppError> {
     let exchange = state

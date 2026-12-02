@@ -168,7 +168,7 @@ QuickQuestion 是**驾驶 DeepSeek 网页的快捷入口**。它不生产智能�
 ## 7. 实施状态
 
 全部批次完成并提交（批 0 `dfa85af`、批 1 `5252fc7`+`7175694`、批 2 `b7f14b4`、批 3 `5dfda3e`、批 4 见最新提交）。
-门禁：tsc ✅ / cargo check --tests ✅ / cargo test --lib **31 passed** ✅ / cargo clippy --all-targets 无代码告警 ✅ / vite build ✅。
+门禁：tsc ✅ / cargo check --tests ✅ / cargo test --lib **34 passed** ✅ / cargo clippy --all-targets 无代码告警 ✅ / vite build ✅。
 真机未验证项（本环境无登录态浏览器）：浏览器进程回收、多标签不误关、冷启动接续显示、注入首条、发送失败回滚、chat_id 补绑。
 
 ## 8. 已知未处理（待决策）

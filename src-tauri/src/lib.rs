@@ -212,6 +212,7 @@ pub fn run() {
             commands::switch_session,
             commands::delete_session,
             commands::delete_exchange,
+            commands::get_exchange,
             commands::copy_markdown,
             commands::save_temp_image,
             commands::open_login_window,

@@ -1,6 +1,6 @@
 import { writeHtml, writeImage } from "@tauri-apps/plugin-clipboard-manager";
 import type { CardTheme } from "./card-css";
-import { copyMarkdown, getSettings, listExchanges } from "./api";
+import { copyMarkdown, getExchange, getSettings } from "./api";
 import { loadPresetCss } from "./card-presets";
 import { markdownToHtml } from "./clipboard";
 import type { RenderedImage } from "./render-image";
@@ -16,8 +16,7 @@ export async function copyAsRichText(id: string): Promise<void> {
 
 /** 三处入口共用：取问答原文 → 按当前主题与所选预设渲染贴片 → 图片写入剪贴板。 */
 export async function copyAsImage(id: string): Promise<RenderedImage> {
-  const [exchanges, settings] = await Promise.all([listExchanges(), getSettings()]);
-  const exchange = exchanges.find((item) => item.id === id);
+  const [exchange, settings] = await Promise.all([getExchange(id), getSettings()]);
   if (!exchange) throw new Error("未找到该问答。");
   const theme: CardTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
   // 设置里只存预设 id，CSS 每次现取：用户改完本地预设无需重启，也不产生第二份真相。

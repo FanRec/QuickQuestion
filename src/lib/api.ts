@@ -96,6 +96,11 @@ export function deleteExchange(id: string): Promise<void> {
   return invoke<void>("delete_exchange", { id });
 }
 
+/** 按 id 取单条问答；不要为了一条记录拉取全量历史。 */
+export function getExchange(id: string): Promise<Exchange | null> {
+  return invoke<Exchange | null>("get_exchange", { id });
+}
+
 export function copyMarkdown(id: string): Promise<string> {
   return invoke<string>("copy_markdown", { id });
 }

@@ -345,8 +345,8 @@ pub struct CdpClient {
 }
 
 impl CdpClient {
-    /// 建立 CDP 连接并导航到 DeepSeek；不等待页面就绪。
-    /// 就绪策略由调用方决定：发送需要输入框，登录/状态检查不需要。
+    /// 只建立 CDP 连接。导航与就绪等待都是策略，由调用方决定：
+    /// 发送路径需要页面在 DeepSeek 且输入框就绪；登录/状态检查不能改变用户当前页面。
     async fn attach(port: u16) -> Result<Self, AppError> {
         let ws_url = find_page_socket(port).await?;
         let (stream, _) = connect_async(&ws_url)
@@ -396,6 +396,13 @@ impl CdpClient {
             sender: Mutex::new(sender),
         };
 
+        Ok(client)
+    }
+
+    /// 发送/切会话用：连接后确保页面在 DeepSeek，再等输入框就绪。
+    /// 导航只属于发送路径——状态检查若也导航，会把用户从第三方登录页踢走。
+    pub async fn connect(port: u16) -> Result<Self, AppError> {
+        let client = Self::attach(port).await?;
         let href = client.evaluate("location.href").await.unwrap_or_default();
         if !href.contains("chat.deepseek.com") {
             client
@@ -403,12 +410,6 @@ impl CdpClient {
                 .await?;
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
-        Ok(client)
-    }
-
-    /// 发送/切会话用：连接后等输入框就绪，并区分未登录与页面异常。
-    pub async fn connect(port: u16) -> Result<Self, AppError> {
-        let client = Self::attach(port).await?;
         // 等待页面布局完成、输入框可见，避免连接后立刻发消息命中未加载的页面。
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         let mut ready = false;
