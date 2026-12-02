@@ -64,7 +64,6 @@ export function SettingsPanel() {
   const [loginInfo, setLoginInfo] = useState<LoginInfo>({ text: "未检测", kind: "info" });
   const [checking, setChecking] = useState(false);
   const [opening, setOpening] = useState(false);
-  const [awaitingLogin, setAwaitingLogin] = useState(false);
   const [active, setActive] = useState<SectionId>("login");
   const [presets, setPresets] = useState<PresetInfo[]>([]);
   const [previewTheme, setPreviewTheme] = useState<"light" | "dark">(() =>
@@ -140,10 +139,9 @@ export function SettingsPanel() {
       const info = formatLoginStatus(status);
       const loggedIn = info.kind === "ok";
       setLoginInfo(info);
-      if (awaitingLogin && loggedIn) {
+      if (loggedIn) {
         try {
           await parkBrowserWindow();
-          setAwaitingLogin(false);
         } catch (e) {
           setLoginInfo({ text: `已登录，但收起浏览器失败：${errText(e)}`, kind: "error" });
         }
@@ -161,7 +159,6 @@ export function SettingsPanel() {
     setOpening(true);
     try {
       await invoke("open_login_window");
-      setAwaitingLogin(true);
       setLoginInfo({ text: "已打开 DeepSeek 登录页，完成登录后点「我已完成登录」。", kind: "info" });
     } catch (e) {
       setLoginInfo({ text: `打开登录窗口失败：${errText(e)}`, kind: "error" });
@@ -261,7 +258,7 @@ export function SettingsPanel() {
               >
                 {opening ? "正在启动浏览器…" : "打开登录窗口"}
               </button>
-              {awaitingLogin && (
+              {loginInfo.kind !== "ok" && (
                 <button
                   type="button"
                   className="settings-button settings-button--primary"
