@@ -12,6 +12,8 @@ pub struct BrowserStatus {
     pub needs_login: bool,
     /// 需要登录的原因（url / ui / emptyInput），仅用于诊断。
     pub login_reason: String,
+    /// 人机验证页：有输入框也发不出去，需单独提示。
+    pub captcha: bool,
 }
 
 /// 一个会话：一次「新对话」从开始到结束之间的问答集合。

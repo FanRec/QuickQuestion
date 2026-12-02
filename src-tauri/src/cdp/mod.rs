@@ -71,7 +71,8 @@ const LOGIN_STATE_JS: &str = r#"
   }
   var url = location.href;
   var reason = '';
-  if (/sign_in|login/.test(url)) reason = 'url';
+  var path = location.pathname || '';
+  if (/^\/(sign_in|login)(\/|$)/.test(path)) reason = 'url';
 
   if (!reason) {
     var nodes = document.querySelectorAll('button,[role="button"],a');
@@ -96,7 +97,9 @@ const LOGIN_STATE_JS: &str = r#"
     }
   }
   var inputReady = !!input;
-  if (!reason && !inputReady && /登录|log\s*in/i.test(document.body.innerText || '')) reason = 'emptyInput';
+  // 正文出现“登录”不等于登录页：聊天内容也可能提到登录，故限制长度。
+  var body = document.body.innerText || '';
+  if (!reason && !inputReady && body.length < 400 && /登录|log\s*in/i.test(body)) reason = 'emptyInput';
 
   return JSON.stringify({
     needsLogin: !!reason,
@@ -342,8 +345,9 @@ pub struct CdpClient {
 }
 
 impl CdpClient {
-    /// 连接端口上的 DeepSeek 页面；没有则通过 CDP 新建页面。
-    pub async fn connect(port: u16) -> Result<Self, AppError> {
+    /// 建立 CDP 连接并导航到 DeepSeek；不等待页面就绪。
+    /// 就绪策略由调用方决定：发送需要输入框，登录/状态检查不需要。
+    async fn attach(port: u16) -> Result<Self, AppError> {
         let ws_url = find_page_socket(port).await?;
         let (stream, _) = connect_async(&ws_url)
             .await
@@ -392,7 +396,6 @@ impl CdpClient {
             sender: Mutex::new(sender),
         };
 
-        // 校验/导航到 DeepSeek。
         let href = client.evaluate("location.href").await.unwrap_or_default();
         if !href.contains("chat.deepseek.com") {
             client
@@ -400,6 +403,12 @@ impl CdpClient {
                 .await?;
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
+        Ok(client)
+    }
+
+    /// 发送/切会话用：连接后等输入框就绪，并区分未登录与页面异常。
+    pub async fn connect(port: u16) -> Result<Self, AppError> {
+        let client = Self::attach(port).await?;
         // 等待页面布局完成、输入框可见，避免连接后立刻发消息命中未加载的页面。
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         let mut ready = false;
@@ -426,6 +435,11 @@ impl CdpClient {
             }
         }
         Ok(client)
+    }
+
+    /// 状态检查/登录窗口用：建连后立即可用，不为缺失输入框空等。
+    pub async fn connect_light(port: u16) -> Result<Self, AppError> {
+        Self::attach(port).await
     }
 
     async fn call(&self, method: &str, params: Value) -> Result<Value, AppError> {
@@ -596,26 +610,23 @@ impl CdpClient {
         }
     }
 
-    /// 把浏览器窗口移到屏幕中央、切到登录页并激活，供用户完成登录。
-    /// 平时窗口被放在屏幕外，登录场景必须让它可见且获得焦点。
-    pub async fn show_browser_window(&self) -> Result<(), AppError> {
-        // 当前 CDP 连接就绑定在 DeepSeek 页面；若未登录但还停在聊天页，直接切登录页。
-        if let Ok((needs_login, _, page_url, _)) = self.login_state().await {
-            if needs_login && !(page_url.contains("sign_in") || page_url.contains("login")) {
-                let _ = self
-                    .call(
-                        "Page.navigate",
-                        json!({ "url": "https://chat.deepseek.com/sign_in" }),
-                    )
-                    .await;
-                tokio::time::sleep(Duration::from_millis(600)).await;
-            }
-        }
+    /// 显式登录入口：无条件切到登录页。已登录时 DeepSeek 会自行重定向回首页，
+    /// 不再依赖登录态猜测，也不吞掉导航失败。
+    pub async fn open_login_page(&self) -> Result<(), AppError> {
+        self.call(
+            "Page.navigate",
+            json!({ "url": "https://chat.deepseek.com/sign_in" }),
+        )
+        .await?;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        Ok(())
+    }
 
+    /// 窗口标识：优先用当前 target，旧版 CDP 再回退到页面列表。
+    async fn window_id(&self) -> Result<i64, AppError> {
         let window = match self.call("Browser.getWindowForTarget", json!({})).await {
             Ok(v) => v,
             Err(_) => {
-                // 旧版 CDP 要求显式 targetId 时再走页面列表（兼容性兜底）。
                 let url = format!("http://127.0.0.1:{}/json/list", self.port);
                 let list: Vec<Value> = reqwest::Client::builder()
                     .no_proxy()
@@ -645,11 +656,15 @@ impl CdpClient {
                     .await?
             }
         };
-        let window_id = window
+        window
             .get("windowId")
             .and_then(Value::as_i64)
-            .ok_or_else(|| AppError::msg("未取到浏览器窗口标识。".to_string()))?;
+            .ok_or_else(|| AppError::msg("未取到浏览器窗口标识。".to_string()))
+    }
 
+    /// 把浏览器窗口移到屏幕中央并激活。平时窗口在屏幕外，登录场景才可见。
+    pub async fn focus_window(&self) -> Result<(), AppError> {
+        let window_id = self.window_id().await?;
         // 用页面自己报告的分辨率居中，不额外依赖系统屏幕 API。
         let screen = self
             .evaluate("JSON.stringify({ w: screen.availWidth, h: screen.availHeight })")
@@ -658,8 +673,8 @@ impl CdpClient {
         let metrics: Value = serde_json::from_str(&screen).unwrap_or(Value::Null);
         let sw = metrics.get("w").and_then(Value::as_f64).unwrap_or(1280.0);
         let sh = metrics.get("h").and_then(Value::as_f64).unwrap_or(800.0);
-        let w = (sw * 0.62).round().max(900.0);
-        let h = (sh * 0.72).round().max(620.0);
+        let w = ((sw * 0.62).round().max(900.0)).min(sw);
+        let h = ((sh * 0.72).round().max(620.0)).min(sh);
 
         self.call(
             "Browser.setWindowBounds",
@@ -679,6 +694,26 @@ impl CdpClient {
         // 只移动边界还不够：Windows 上窗口可能仍在其它窗口后面。
         // Page.bringToFront 才真正激活标签页/窗口（实测 document.hasFocus() 变 true）。
         self.call("Page.bringToFront", json!({})).await?;
+        Ok(())
+    }
+
+    /// 登录完成后把窗口收回离屏。幂等，可由任意入口重复调用。
+    pub async fn park_window(&self) -> Result<(), AppError> {
+        let window_id = self.window_id().await?;
+        self.call(
+            "Browser.setWindowBounds",
+            json!({
+                "windowId": window_id,
+                "bounds": {
+                    "left": -10000,
+                    "top": -10000,
+                    "width": 1200,
+                    "height": 900,
+                    "windowState": "normal"
+                }
+            }),
+        )
+        .await?;
         Ok(())
     }
 

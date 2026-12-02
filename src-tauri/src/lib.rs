@@ -100,6 +100,21 @@ impl AppState {
         }
         Ok(guard.as_ref().unwrap().clone())
     }
+
+    /// 登录/状态检查专用：不等待输入框，也不把轻量连接写回缓存，
+    /// 避免未就绪的连接被发送路径复用。与 ensure_cdp 共用同一把锁，防止并发启动浏览器。
+    pub async fn ensure_cdp_for_login(&self) -> Result<Arc<CdpClient>, AppError> {
+        let guard = self.cdp.lock().await;
+        if let Some(client) = guard.as_ref() {
+            if client.is_alive() {
+                return Ok(client.clone());
+            }
+        }
+        self.browser.ensure_ready().await?;
+        Ok(Arc::new(
+            CdpClient::connect_light(self.browser.port()).await?,
+        ))
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -200,6 +215,7 @@ pub fn run() {
             commands::copy_markdown,
             commands::save_temp_image,
             commands::open_login_window,
+            commands::park_browser_window,
             commands::get_settings,
             commands::update_settings,
             commands::list_card_presets,

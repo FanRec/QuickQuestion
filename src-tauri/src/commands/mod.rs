@@ -174,12 +174,10 @@ pub async fn set_window_bounds(
 /// 确保浏览器与 CDP 就绪，返回可展示的连接状态。
 #[tauri::command]
 pub async fn browser_status(state: State<'_, Arc<AppState>>) -> Result<BrowserStatus, AppError> {
-    let cdp = state.ensure_cdp().await?;
+    let cdp = state.ensure_cdp_for_login().await?;
     // login_state 已一次返回四项：复用它，避免 current_url + input_ready 两次额外 CDP 往返。
-    let (needs_login, login_reason, page_url, input_ready) = cdp
-        .login_state()
-        .await
-        .unwrap_or((false, String::new(), String::new(), false));
+    let (needs_login, login_reason, page_url, input_ready) = cdp.login_state().await?;
+    let captcha = cdp.captcha_present().await;
     Ok(BrowserStatus {
         ready: true,
         port: state.browser.port(),
@@ -187,6 +185,7 @@ pub async fn browser_status(state: State<'_, Arc<AppState>>) -> Result<BrowserSt
         input_ready,
         needs_login,
         login_reason,
+        captcha,
     })
 }
 
@@ -667,11 +666,19 @@ pub fn copy_markdown(state: State<'_, Arc<AppState>>, id: String) -> Result<Stri
     Ok(to_markdown(&exchange))
 }
 
-/// 打开登录流程：把浏览器窗口移到屏幕中央供用户完成登录。
+/// 打开登录流程：切到登录页并把浏览器窗口移到屏幕中央。
 #[tauri::command]
 pub async fn open_login_window(state: State<'_, Arc<AppState>>) -> Result<(), AppError> {
-    let cdp = state.ensure_cdp().await?;
-    cdp.show_browser_window().await
+    let cdp = state.ensure_cdp_for_login().await?;
+    cdp.open_login_page().await?;
+    cdp.focus_window().await
+}
+
+/// 登录完成后把浏览器窗口收回离屏；幂等，可由任意入口调用。
+#[tauri::command]
+pub async fn park_browser_window(state: State<'_, Arc<AppState>>) -> Result<(), AppError> {
+    let cdp = state.ensure_cdp_for_login().await?;
+    cdp.park_window().await
 }
 
 /// 粘贴图片只用于本轮上传，落库后不再被读取。给个有界 TTL，
