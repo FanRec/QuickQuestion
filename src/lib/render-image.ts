@@ -135,7 +135,12 @@ interface QuestionParts {
 function renderQuestion(question: string): QuestionParts {
   const text = question.trim();
   if (!text) return { title: "[图片]", bodyHtml: "" };
-  if (!isCodeQuestion(text)) return { title: text, bodyHtml: "" };
+  // 标题只取首行前 40 字；全文仍作为小字正文保留，避免长问题变成巨型标题。
+  const headline =
+    text.split("\n").find((line) => line.trim())?.trim().slice(0, 40) || "问题";
+  if (!isCodeQuestion(text)) {
+    return { title: headline, bodyHtml: renderQuestionBody(text) };
+  }
 
   const lines = text.split("\n");
   const firstFence = lines.findIndex((line) => /^\s*```/.test(line));

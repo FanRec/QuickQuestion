@@ -2,6 +2,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import {
   currentMonitor,
   getCurrentWindow,
+  monitorFromPoint,
   primaryMonitor,
 } from "@tauri-apps/api/window";
 import { setWindowBounds } from "./api";
@@ -96,8 +97,11 @@ async function knownGeometry(label: WindowLabel): Promise<Geometry> {
 }
 
 /** 显示器工作区（已排除任务栏）。窗口未上屏时 currentMonitor 可能为 null，退回主屏。 */
-async function workArea() {
-  const mon = (await currentMonitor()) ?? (await primaryMonitor());
+async function workArea(anchor?: ComposerAnchor) {
+  // 有光标锚点时以光标所在屏为准：输入条窗口可能还停在另一块屏上。
+  const mon = anchor
+    ? ((await monitorFromPoint(anchor.x, anchor.y)) ?? (await primaryMonitor()))
+    : ((await currentMonitor()) ?? (await primaryMonitor()));
   if (!mon) return null;
   const area = mon.workArea ?? { position: mon.position, size: mon.size };
   return {
@@ -136,7 +140,7 @@ export function placeComposer(anchor: ComposerAnchor, height: number, width = PA
   return enqueueGeometry("composer", async () => {
     const win = await WebviewWindow.getByLabel("composer");
     if (!win) return;
-    const area = await workArea();
+    const area = await workArea(anchor);
     if (!area) return;
     const s = area.scale;
     const w = Math.round(width * s);

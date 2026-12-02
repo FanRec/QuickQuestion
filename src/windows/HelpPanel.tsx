@@ -142,7 +142,7 @@ export function HelpPanel() {
           <h3 className="help-title">快捷键</h3>
           <ul className="help-list">
             <li><kbd>Alt+Q</kbd> 随时唤起独立输入条（可在设置里修改）。</li>
-            <li><kbd>Enter</kbd> 发送 · <kbd>Shift+Enter</kbd> 换行 · <kbd>Esc</kbd> 收起或打断。</li>
+            <li><kbd>Enter</kbd> 发送 · <kbd>Shift+Enter</kbd> 换行。</li>
           </ul>
         </section>
 

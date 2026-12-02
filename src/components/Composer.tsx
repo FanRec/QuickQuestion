@@ -523,6 +523,8 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
           }}
           onPaste={handlePaste}
           onKeyDown={(e) => {
+            // 输入法组合期间的 Enter 是"选字"，不是"提交"。
+            if (e.nativeEvent.isComposing) return;
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               void submit();

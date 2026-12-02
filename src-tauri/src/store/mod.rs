@@ -358,18 +358,38 @@ fn collect(
     Ok(result)
 }
 
-/// 生成复制用的 Markdown 文本：`## 问题\n回复`。
-/// 图片是独立附件、无法定位到文字中间，故占位符按顺序追加到问题末尾。
+/// 生成复制用的 Markdown 文本：`## 短标题\n完整问题\n回复`。
+/// 标题只取首行前 40 字，完整问题保留为正文，避免长问题变成巨型标题。
+/// 图片是独立附件、无法定位到文字中间，故占位符按顺序追加到标题末尾。
 pub fn to_markdown(exchange: &Exchange) -> String {
-    let mut question = exchange.question_text.clone();
+    let question = exchange.question_text.trim();
+    let headline: String = question
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("问题")
+        .trim()
+        .chars()
+        .take(40)
+        .collect();
+    let mut heading = headline.clone();
     if !exchange.image_names.is_empty() {
         let placeholders = (1..=exchange.image_names.len())
             .map(|i| format!("[图片{}]", i))
             .collect::<Vec<_>>()
             .join(" ");
-        question = format!("{question} {placeholders}");
+        heading = format!("{heading} {placeholders}");
     }
-    format!("## {}\n{}", question, exchange.answer_text)
+    // 短问题的标题与正文相同，不再重复一遍。
+    let body = if headline == question {
+        String::new()
+    } else {
+        question.to_string()
+    };
+    if body.is_empty() {
+        format!("## {heading}\n{}", exchange.answer_text)
+    } else {
+        format!("## {heading}\n{body}\n{}", exchange.answer_text)
+    }
 }
 
 #[cfg(test)]
@@ -418,6 +438,16 @@ mod tests {
             to_markdown(&ex),
             "## 这是问题 [图片1] [图片2]\n这是回复"
         );
+    }
+
+    #[test]
+    fn markdown_uses_short_headline_and_keeps_full_question() {
+        let mut ex = sample(vec![]);
+        let long = "这是一个很长的问题，后面还有很多细节需要保留".repeat(4);
+        ex.question_text = long.clone();
+        let out = to_markdown(&ex);
+        assert!(out.starts_with("## 这是一个很长的问题"));
+        assert!(out.contains(&long), "完整问题必须保留在正文");
     }
 
     #[test]

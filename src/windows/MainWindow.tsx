@@ -121,7 +121,11 @@ export function MainWindow() {
     const q = query.trim().toLowerCase();
     if (!q) return [];
     return allExchanges
-      .filter((e) => e.questionText.toLowerCase().includes(q))
+      .filter(
+        (e) =>
+          e.questionText.toLowerCase().includes(q) ||
+          e.answerText.toLowerCase().includes(q),
+      )
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, 40);
   }, [allExchanges, query]);
@@ -537,7 +541,7 @@ export function MainWindow() {
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索问题…"
+                  placeholder="搜索问题或回答…"
                 />
               </div>
               <div className="sidebar-list">
@@ -742,6 +746,8 @@ export function MainWindow() {
                   }}
                   onPaste={handlePaste}
                   onKeyDown={(e) => {
+                    // 输入法组合期间的 Enter 是"选字"，不是"提交"。
+                    if (e.nativeEvent.isComposing) return;
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
                       void send();

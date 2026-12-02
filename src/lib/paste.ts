@@ -29,7 +29,7 @@ export async function savePastedImages(
   for (const file of files) {
     const ext = file.type.split("/")[1] || "png";
     try {
-      const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+      const bytes = new Uint8Array(await file.arrayBuffer());
       paths.push(await invoke<string>("save_temp_image", { bytes, ext }));
     } catch (err) {
       errors.push(`“${file.name || "图片"}”粘贴失败：${errText(err)}`);

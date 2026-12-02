@@ -766,8 +766,13 @@ impl CdpClient {
         );
         let out = self.evaluate(&js).await?;
         let (a, b) = out.split_once('|').unwrap_or((out.as_str(), ""));
-        for (label, state) in [("深度思考", a), ("智能搜索", b)] {
-            if state == "OK" {
+        for (label, want, state) in [
+            ("深度思考", deep_think, a),
+            ("智能搜索", web_search, b),
+        ] {
+            // 开关缺失且本来就要求关闭：功能不可用等价于已满足，
+            // 不能因为页面上没有无关开关就阻断用户提问。要求开启时仍明确报错。
+            if state == "OK" || (!want && state == "MISSING") {
                 continue;
             }
             let reason = match state {

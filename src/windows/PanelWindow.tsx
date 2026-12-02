@@ -81,7 +81,11 @@ export function PanelWindow() {
   const groups = useMemo(() => {
     const q = historyQuery.trim().toLowerCase();
     const filtered = q
-      ? items.filter((i) => i.questionText.toLowerCase().includes(q))
+      ? items.filter(
+          (i) =>
+            i.questionText.toLowerCase().includes(q) ||
+            i.answerText.toLowerCase().includes(q),
+        )
       : items;
     const start = new Date();
     start.setHours(0, 0, 0, 0);
@@ -344,7 +348,7 @@ export function PanelWindow() {
             <input
               value={historyQuery}
               onChange={(e) => setHistoryQuery(e.target.value)}
-              placeholder="搜索历史问题…"
+              placeholder="搜索问题或回答…"
             />
           </div>
 
