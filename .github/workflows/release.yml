@@ -1,14 +1,13 @@
 name: Release
 
-# 推送 v 开头的 tag（如 v0.1.0）即触发：四平台并行构建，
-# 产物上传到 GitHub Release **草稿**，人工检查后点 Publish 正式发布。
-# 想全自动发布：把 releaseDraft 改为 false。
+# 推送 v 开头的 tag（如 v0.1.0）即触发：先建唯一草稿，再四平台并行构建并上传，
+# 人工检查后点 Publish 正式发布（要全自动：把 prepare 里的 draft=true 改成 false）。
 on:
   push:
     tags:
       - "v*"
 
-# 两个 job 共用同一段发布说明，避免各平台各写一份、后写歪
+# 通用发布说明：docs/releases/<tag>.md 不存在时兜底用，避免草稿正文为空
 env:
   RELEASE_BODY: >-
     Windows 包未签名：SmartScreen 提示时点「更多信息 → 仍要运行」。
@@ -20,9 +19,53 @@ env:
     需要 Microsoft Edge 或 Chrome，并在 chat.deepseek.com 登录。
 
 jobs:
-  publish:
+  # 草稿只能由一个人建。tauri-action 在 draft 模式下靠「列出所有 release 找同名草稿」，
+  # 四个并行任务同时启动时谁都还看不到草稿，会各建一个（v0.1.3 就这样裂成了 4 个）。
+  # 所以先由这个 job 建唯一草稿，其余任务只按 releaseId 上传产物。
+  # 发布说明优先取 docs/releases/<tag>.md，没有则退回下面的通用说明。
+  prepare:
+    runs-on: ubuntu-latest
     permissions:
-      contents: write # 创建 Release 并上传产物
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 创建唯一的 Release 草稿
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          BODY: ${{ env.RELEASE_BODY }}
+        run: |
+          set -euo pipefail
+          notes="docs/releases/$TAG.md"
+          if [ -f "$notes" ]; then
+            body=$(cat "$notes")
+            echo "发布说明取自 $notes"
+          else
+            body="$BODY"
+            echo "未找到 $notes，使用通用说明"
+          fi
+          # 用 jq 组 JSON 再 --input 传入：正文含换行与反引号，交给 jq 转义最稳
+          payload=$(jq -n \
+            --arg tag "$TAG" \
+            --arg name "QuickQuestion $TAG" \
+            --arg sha "$SHA" \
+            --arg body "$body" \
+            '{tag_name: $tag, name: $name, target_commitish: $sha, draft: true, body: $body}')
+          id=$(printf '%s' "$payload" \
+            | gh api -X POST "repos/$REPO/releases" --input - --jq .id)
+          echo "草稿 id=$id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: prepare
+    permissions:
+      contents: write # 上传产物到草稿
     strategy:
       fail-fast: false
       matrix:
@@ -57,16 +100,12 @@ jobs:
       - name: 安装前端依赖
         run: npm ci
 
-      - name: 构建并上传 Release 草稿
+      - name: 构建并上传到 Release 草稿
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "QuickQuestion v__VERSION__"
-          releaseBody: ${{ env.RELEASE_BODY }}
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ matrix.args }}
 
   # Linux 单独一个 job，构建跑在钉死的 ubuntu:22.04 容器里。
@@ -75,6 +114,7 @@ jobs:
   # 在它上面构建出的 .deb / .AppImage 在 22.04（glibc 2.35）上会一启动就崩。
   # 钉容器镜像 = glibc 下限由我们决定，不再随 GitHub runner 镜像漂移。
   publish-linux:
+    needs: prepare
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -113,16 +153,12 @@ jobs:
       - name: 安装前端依赖
         run: npm ci
 
-      - name: 构建并上传 Release 草稿
+      - name: 构建并上传到 Release 草稿
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "QuickQuestion v__VERSION__"
-          releaseBody: ${{ env.RELEASE_BODY }}
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ needs.prepare.outputs.release_id }}
 
       # 把「构建机 glibc 泄漏进产物」从隐性事故变成构建期红灯。
       # 下限取容器自身的 glibc，不写死数字：换镜像时断言自动跟着走，避免两份真值打架。
