@@ -64,6 +64,7 @@ export function SettingsPanel() {
   const [loginInfo, setLoginInfo] = useState<LoginInfo>({ text: "未检测", kind: "info" });
   const [checking, setChecking] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [parkError, setParkError] = useState<string | null>(null);
   const [active, setActive] = useState<SectionId>("login");
   const [presets, setPresets] = useState<PresetInfo[]>([]);
   const [previewTheme, setPreviewTheme] = useState<"light" | "dark">(() =>
@@ -134,6 +135,7 @@ export function SettingsPanel() {
 
   const checkLogin = async (): Promise<boolean> => {
     setChecking(true);
+    setParkError(null);
     try {
       const status = await browserStatus();
       const info = formatLoginStatus(status);
@@ -143,7 +145,7 @@ export function SettingsPanel() {
         try {
           await parkBrowserWindow();
         } catch (e) {
-          setLoginInfo({ text: `已登录，但收起浏览器失败：${errText(e)}`, kind: "error" });
+          setParkError(`收起浏览器失败：${errText(e)}`);
         }
       }
       return loggedIn;
@@ -157,6 +159,7 @@ export function SettingsPanel() {
 
   const openLogin = async () => {
     setOpening(true);
+    setParkError(null);
     try {
       await invoke("open_login_window");
       setLoginInfo({ text: "已打开 DeepSeek 登录页，完成登录后点「我已完成登录」。", kind: "info" });
@@ -273,6 +276,7 @@ export function SettingsPanel() {
               >
                 {loginInfo.text}
               </span>
+              {parkError && <span className="settings-hint is-error">{parkError}</span>}
             </div>
           </section>
 
