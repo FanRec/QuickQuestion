@@ -18,9 +18,9 @@
 │  list_exchanges · list_sessions · active_session         │
 │  remember_session · switch_session · delete_session      │
 │  delete_exchange · copy_markdown · save_temp_image       │
-│  open_login_window · browser_status · get_settings       │
-│  update_settings · list_card_presets · load_card_preset   │
-│  open_card_presets_dir · set_panel_visible                │
+│  open_login_window · park_browser_window · browser_status │
+│  get_settings · update_settings · list_card_presets       │
+│  load_card_preset · open_card_presets_dir · set_panel_visible │
 └──────────────────────┬───────────────────────────────────┘
 ┌──────────────────────▼───────────────────────────────────┐
 │  Rust 内核 (src-tauri/src/)                              │

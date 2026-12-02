@@ -92,7 +92,8 @@
 .login-check {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .settings-button {
@@ -110,6 +111,28 @@
   background: var(--accent-soft);
   border-color: transparent;
   color: var(--accent-strong);
+}
+
+.settings-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.settings-button:disabled:hover {
+  background: var(--surface);
+  border-color: var(--separator);
+  color: var(--text-primary);
+}
+
+.settings-button--primary,
+.settings-button--primary:hover {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+
+.settings-button--primary:hover {
+  filter: brightness(1.08);
 }
 
 .settings-textarea {
@@ -222,7 +245,9 @@
 }
 
 .login-check .settings-hint {
+  flex: 1 1 260px;
   margin-top: 0;
+  line-height: 1.45;
 }
 
 /* 高级设置折叠 */
@@ -389,6 +414,10 @@
 .preset-tile-msg.is-error,
 .settings-hint.is-error {
   color: var(--danger);
+}
+
+.settings-hint.is-ok {
+  color: var(--success);
 }
 
 .preset-tile-label {

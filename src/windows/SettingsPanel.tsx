@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
-import { browserStatus, errText, getSettings, updateSettings, type Settings } from "../lib/api";
+import { browserStatus, errText, getSettings, parkBrowserWindow, updateSettings, type Settings } from "../lib/api";
 import { applyTheme, loadTheme, type ThemeMode } from "../lib/theme";
 import { emitSettingsChanged } from "../lib/events";
 import { listPresets, loadPresetCss, openPresetsDir, type PresetInfo } from "../lib/card-presets";
@@ -23,6 +23,30 @@ const PREVIEW_QUESTION = "示例问题";
 const PREVIEW_ANSWER = "这是一段用于预览的示例回答。\n\n## 小节\n\n- 要点一\n- 要点二";
 const PRESET_DIR_HINT = "%LOCALAPPDATA%\\QuickQuestion\\card-presets\\";
 
+type LoginStatus = Awaited<ReturnType<typeof browserStatus>>;
+type LoginInfo = { text: string; kind: "ok" | "error" | "info" };
+
+const LOGIN_REASONS: Record<string, string> = {
+  url: "当前是登录页",
+  ui: "页面显示登录入口",
+  emptyInput: "页面未显示输入框",
+};
+
+/** 结构化状态 → 可展示文案。内部原因码只在这里翻译，不泄漏到界面。 */
+function formatLoginStatus(status: LoginStatus): LoginInfo {
+  if (status.captcha) {
+    return { text: "检测到人机验证，请在浏览器中完成后重试", kind: "error" };
+  }
+  if (status.needsLogin) {
+    const reason = LOGIN_REASONS[status.loginReason] ?? "状态未知";
+    return { text: `未登录（${reason}），请点「打开登录窗口」完成登录`, kind: "error" };
+  }
+  if (!status.inputReady) {
+    return { text: "页面尚未就绪，请稍后重新检测", kind: "info" };
+  }
+  return { text: "已登录，可以提问", kind: "ok" };
+}
+
 export function SettingsPanel() {
   const [settings, setSettings] = useState<Settings>({
     browserPort: 9222,
@@ -37,7 +61,10 @@ export function SettingsPanel() {
   const [theme, setTheme] = useState<ThemeMode>(loadTheme());
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [loginInfo, setLoginInfo] = useState<string>("未检测");
+  const [loginInfo, setLoginInfo] = useState<LoginInfo>({ text: "未检测", kind: "info" });
+  const [checking, setChecking] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [awaitingLogin, setAwaitingLogin] = useState(false);
   const [active, setActive] = useState<SectionId>("login");
   const [presets, setPresets] = useState<PresetInfo[]>([]);
   const [previewTheme, setPreviewTheme] = useState<"light" | "dark">(() =>
@@ -106,21 +133,47 @@ export function SettingsPanel() {
     };
   }, [presets, previewTheme]);
 
-  const checkLogin = async () => {
+  const checkLogin = async (): Promise<boolean> => {
+    setChecking(true);
     try {
       const status = await browserStatus();
-      // 后端 browser_status 在 CDP 未连接时直接 reject（走下方 catch），
-      // 成功时 ready 恒为 true，故无需判断 ready；连接失败文案由 catch 给出。
-      const loggedIn = !status.needsLogin && status.inputReady;
-      setLoginInfo(
-        loggedIn
-          ? "已登录，可以提问"
-          : `未登录，请点击下方按钮打开浏览器完成登录（${status.loginReason || "状态未知"}）`,
-      );
+      const info = formatLoginStatus(status);
+      const loggedIn = info.kind === "ok";
+      setLoginInfo(info);
+      if (awaitingLogin && loggedIn) {
+        try {
+          await parkBrowserWindow();
+          setAwaitingLogin(false);
+        } catch (e) {
+          setLoginInfo({ text: `已登录，但收起浏览器失败：${errText(e)}`, kind: "error" });
+        }
+      }
+      return loggedIn;
     } catch (e) {
-      setLoginInfo(`检测失败：${errText(e)}`);
+      setLoginInfo({ text: `检测失败：${errText(e)}`, kind: "error" });
+      return false;
+    } finally {
+      setChecking(false);
     }
   };
+
+  const openLogin = async () => {
+    setOpening(true);
+    try {
+      await invoke("open_login_window");
+      setAwaitingLogin(true);
+      setLoginInfo({ text: "已打开 DeepSeek 登录页，完成登录后点「我已完成登录」。", kind: "info" });
+    } catch (e) {
+      setLoginInfo({ text: `打开登录窗口失败：${errText(e)}`, kind: "error" });
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  // 轻量连接不再为输入框空等，进入设置即可给出真实状态。
+  useEffect(() => {
+    void checkLogin();
+  }, []);
 
   const save = async () => {
     try {
@@ -192,22 +245,37 @@ export function SettingsPanel() {
           <section className="settings-group" id="set-login">
             <h3 className="settings-label">DeepSeek 登录状态</h3>
             <div className="login-check">
-              <button type="button" className="settings-button" onClick={() => void checkLogin()}>
-                检测登录状态
+              <button
+                type="button"
+                className="settings-button"
+                disabled={checking || opening}
+                onClick={() => void checkLogin()}
+              >
+                {checking ? "检测中…" : "检测登录状态"}
               </button>
               <button
                 type="button"
                 className="settings-button"
-                onClick={() => {
-                  void invoke("open_login_window").then(
-                    () => setLoginInfo("已打开浏览器窗口，请在 DeepSeek 页面完成登录。"),
-                    (e) => setLoginInfo(`打开登录窗口失败：${errText(e)}`),
-                  );
-                }}
+                disabled={checking || opening}
+                onClick={() => void openLogin()}
               >
-                打开登录窗口
+                {opening ? "正在启动浏览器…" : "打开登录窗口"}
               </button>
-              <span className="settings-hint">{loginInfo}</span>
+              {awaitingLogin && (
+                <button
+                  type="button"
+                  className="settings-button settings-button--primary"
+                  disabled={checking || opening}
+                  onClick={() => void checkLogin()}
+                >
+                  我已完成登录
+                </button>
+              )}
+              <span
+                className={`settings-hint${loginInfo.kind === "error" ? " is-error" : ""}${loginInfo.kind === "ok" ? " is-ok" : ""}`}
+              >
+                {loginInfo.text}
+              </span>
             </div>
           </section>
 

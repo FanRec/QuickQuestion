@@ -111,8 +111,14 @@ export function browserStatus(): Promise<{
   inputReady: boolean;
   needsLogin: boolean;
   loginReason: string;
+  captcha: boolean;
 }> {
   return invoke("browser_status");
+}
+
+/** 登录完成后把专用浏览器窗口收回离屏；幂等。 */
+export function parkBrowserWindow(): Promise<void> {
+  return invoke<void>("park_browser_window");
 }
 
 export interface Settings {
