@@ -674,6 +674,10 @@ pub async fn open_login_window(state: State<'_, Arc<AppState>>) -> Result<(), Ap
         return Err(AppError::msg("正在回复中，请等待完成或先打断。".to_string()));
     }
     let cdp = state.ensure_cdp_for_login().await?;
+    // 冷启动准备可能耗时数十秒：入口检查之后仍可能开始发送，导航前再确认一次。
+    if state.sending.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(AppError::msg("正在回复中，请等待完成或先打断。".to_string()));
+    }
     cdp.open_login_page().await?;
     cdp.focus_window().await
 }
