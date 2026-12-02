@@ -669,6 +669,10 @@ pub fn copy_markdown(state: State<'_, Arc<AppState>>, id: String) -> Result<Stri
 /// 打开登录流程：切到登录页并把浏览器窗口移到屏幕中央。
 #[tauri::command]
 pub async fn open_login_window(state: State<'_, Arc<AppState>>) -> Result<(), AppError> {
+    // 与切会话同理：导航会重建 DOM，正在轮询的回复会直接丢失。
+    if state.sending.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(AppError::msg("正在回复中，请等待完成或先打断。".to_string()));
+    }
     let cdp = state.ensure_cdp_for_login().await?;
     cdp.open_login_page().await?;
     cdp.focus_window().await

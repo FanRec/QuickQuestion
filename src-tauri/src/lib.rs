@@ -102,10 +102,10 @@ impl AppState {
     }
 
     /// 登录/状态检查专用：不等待输入框，也不把轻量连接写回缓存，
-    /// 避免未就绪的连接被发送路径复用。与 ensure_cdp 共用同一把锁，防止并发启动浏览器。
+    /// 避免未就绪的连接被发送路径复用。浏览器启动串行化由 BrowserManager 自己负责，
+    /// 这里不持有 cdp 锁，防止状态检测阻塞正在发送的路径。
     pub async fn ensure_cdp_for_login(&self) -> Result<Arc<CdpClient>, AppError> {
-        let guard = self.cdp.lock().await;
-        if let Some(client) = guard.as_ref() {
+        if let Some(client) = self.cdp.lock().await.as_ref() {
             if client.is_alive() {
                 return Ok(client.clone());
             }

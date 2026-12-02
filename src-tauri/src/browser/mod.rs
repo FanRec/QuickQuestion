@@ -2,6 +2,8 @@ use std::process::Child;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use tokio::sync::Mutex as AsyncMutex;
+
 use crate::AppError;
 
 const DEEPSEEK_URL: &str = "https://chat.deepseek.com";
@@ -9,6 +11,8 @@ const DEEPSEEK_URL: &str = "https://chat.deepseek.com";
 /// 管理专用 Edge/Chrome 进程。持有子进程句柄，应用退出时回收。
 pub struct BrowserManager {
     child: Mutex<Option<Child>>,
+    /// 浏览器进程是单例资源：启动/探活的串行化归这里管，调用方无需持有 cdp 锁。
+    startup: AsyncMutex<()>,
     port: u16,
     profile_dir: std::path::PathBuf,
 }
@@ -21,6 +25,7 @@ impl BrowserManager {
             .join("browser-profile");
         Self {
             child: Mutex::new(None),
+            startup: AsyncMutex::new(()),
             port,
             profile_dir,
         }
@@ -31,7 +36,9 @@ impl BrowserManager {
     }
 
     /// 确保调试端口上有可用浏览器；若端口已就绪则复用，否则启动新进程。
+    /// 启动锁只在这里持有，避免并发调用各自 spawn 一个占同端口的浏览器。
     pub async fn ensure_ready(&self) -> Result<(), AppError> {
+        let _startup = self.startup.lock().await;
         if port_ready(self.port).await {
             return Ok(());
         }
