@@ -261,7 +261,7 @@ async fn send_inner(
     // 避免发送过程中多次读盘拿到不一致的快照。
     let settings = state.config.load();
 
-    // 会话决策：new_session 或没有可用绑定时，都新建本地会话。
+    // 会话决策：用户明确接续时先取目标会话；未绑定的历史会话在下面按需补绑。
     let existing = if new_session {
         None
     } else {
@@ -269,15 +269,37 @@ async fn send_inner(
     };
     // Some(会话id) 表示本轮新建了会话；发送失败要回滚，避免留下空会话。
     let mut new_session_id: Option<String> = None;
-    let chosen = if let Some(s) = existing.filter(|s| !s.deepseek_chat_id.is_empty()) {
-        // 只有已绑定网页会话的本地会话才能接续；否则继续走新建分支，
-        // 避免把两个不同网页会话的问答混进同一个本地会话。
+    let mut chosen = if let Some(s) = existing {
         s
     } else {
         let s = state.store.create_session("新会话")?;
         new_session_id = Some(s.id.clone());
         s
     };
+    // 未绑定的本地会话在用户明确要接续、且网页已停在目标 chat 时按需补绑。
+    // 此刻发送权在手、URL 已由上一次交互切稳，不存在后台定时补绑与新一轮的竞争。
+    if chosen.deepseek_chat_id.is_empty() && !new_session {
+        if let Ok(url_chat) = cdp.current_chat_id().await {
+            if !url_chat.is_empty() {
+                match state.store.find_by_chat_id(&url_chat) {
+                    Ok(None) => match state.store.bind_chat_id(&chosen.id, &url_chat) {
+                        Ok(true) => chosen.deepseek_chat_id = url_chat,
+                        Ok(false) => {}
+                        Err(e) => eprintln!("按需补绑会话失败：{e}"),
+                    },
+                    // 已属于别的本地会话：放弃，避免把两个网页会话混进一个本地会话。
+                    Ok(Some(_)) => {}
+                    Err(e) => eprintln!("查询会话绑定失败：{e}"),
+                }
+            }
+        }
+    }
+    // 仍未绑定则按原语义另起会话；该会话的历史保留，不与其混淆。
+    if chosen.deepseek_chat_id.is_empty() {
+        let s = state.store.create_session("新会话")?;
+        new_session_id = Some(s.id.clone());
+        chosen = s;
+    }
 
     let id = Uuid::new_v4().to_string();
     let exchange_id = id.clone();
@@ -369,9 +391,8 @@ async fn send_inner(
     let rollback_session = new_session_id.clone();
     let config_for_task = state.config.clone();
     // 接续会话已知 chat_id，无需在 done 时刻再抓 URL（可能还没切稳）。
-    // 新会话若此刻仍为空，记录"待补绑"，落库后在后台继续等 URL 切稳。
+    // 未绑定会话由下次发送前的按需补绑兜底，不再有后台定时写入。
     let known_chat_id = chosen.deepseek_chat_id.clone();
-    let need_bind_backfill = known_chat_id.is_empty();
     tauri::async_runtime::spawn(async move {
         // guard 随任务持有发送权；任何退出路径（含 panic 前的 drop）都释放。
         while let Some(event) = rx.recv().await {
@@ -458,51 +479,6 @@ async fn send_inner(
                         }),
                     );
 
-                    // 新会话首条：done 时 URL 可能还没切到 /a/chat/s/{uuid}，
-                    // 此时 chat_id 为空、会话落库但未绑定，下次发送会另起新会话。
-                    // 回复已交付用户，这里在后台有界地再等一次 URL：拿到就补绑，
-                    // 使该会话重新具备接续能力。若期间网页已切到另一个已绑定会话
-                    // （find_by_chat_id 命中别的本地会话），放弃补绑，避免串会话。
-                    if need_bind_backfill && chat_id.is_empty() {
-                        let bg_app = app_for_task.clone();
-                        let bg_state = state_for_task.clone();
-                        let bg_cdp = cdp_for_task.clone();
-                        let bg_session = session_for_task.clone();
-                        tauri::async_runtime::spawn(async move {
-                            let late = bg_cdp
-                                .current_chat_id_wait(std::time::Duration::from_secs(20))
-                                .await;
-                            if late.is_empty() {
-                                return;
-                            }
-                            if matches!(
-                                bg_state.store.find_by_chat_id(&late),
-                                Ok(Some(other)) if other.id != bg_session
-                            ) {
-                                return;
-                            }
-                            match bg_state.store.bind_chat_id(&bg_session, &late) {
-                                Ok(true) => {
-                                    let title = bg_state
-                                        .store
-                                        .find_session(&bg_session)
-                                        .ok()
-                                        .flatten()
-                                        .map(|s| s.title)
-                                        .unwrap_or_default();
-                                    let _ = bg_app.emit(
-                                        "qq://active",
-                                        serde_json::json!({
-                                            "sessionId": bg_session,
-                                            "title": title,
-                                        }),
-                                    );
-                                }
-                                Ok(false) => {}
-                                Err(e) => eprintln!("补绑网页会话失败：{e}"),
-                            }
-                        });
-                    }
                     // 不再 unsubscribe：finish 已把订阅者 take 走。此时再清一次要么空转，
                     // 要么清掉下一轮刚安装的订阅者（用户收到 done 后立刻追问的窗口）。
                     break;
