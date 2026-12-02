@@ -35,11 +35,16 @@ impl BrowserManager {
         self.port
     }
 
-    /// 确保调试端口上有可用浏览器；若端口已就绪则复用，否则启动新进程。
+    /// 确保本进程持有的浏览器可用；只复用自己启动且仍存活的进程。
+    /// 不再探活"端口上任意服务"：那会驱动别人的调试实例。
     /// 启动锁只在这里持有，避免并发调用各自 spawn 一个占同端口的浏览器。
     pub async fn ensure_ready(&self) -> Result<(), AppError> {
         let _startup = self.startup.lock().await;
-        if port_ready(self.port).await {
+        let alive = {
+            let mut guard = self.child.lock().unwrap();
+            guard.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+        };
+        if alive {
             return Ok(());
         }
         self.start().await
