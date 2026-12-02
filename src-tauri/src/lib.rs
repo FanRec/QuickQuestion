@@ -119,12 +119,17 @@ impl AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let state = Arc::new(AppState::new().expect("初始化数据库失败"));
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut builder = tauri::Builder::default()
+        // 单实例必须最先注册：插件在 `Builder::build()` 里初始化，早于下面应用自己的 setup。
+        // 后启动的进程在这里被拦下并 `process::exit`，连窗口、数据库都不会碰。
+        // 两个实例会抢同一个 CDP 端口、同一个 SQLite 文件、同一个全局快捷键，所以这不是可选项。
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            // 已运行的实例收到唤起：把悬浮球拉到前台（隐藏或最小化都能还原）。
+            tray::set_panel_visible(app, true);
+        }))
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_opener::init())
-        .manage(state);
+        .plugin(tauri_plugin_opener::init());
 
     #[cfg(target_os = "linux")]
     {
@@ -141,6 +146,11 @@ pub fn run() {
 
     builder
         .setup(|app| {
+            // 状态必须在这里建，不能提前到 run() 开头：单实例检查发生在插件初始化时，
+            // 而插件初始化早于本回调。提前建状态会让第二个进程在退出前白白打开一次
+            // SQLite 并读一遍配置，并发建表还可能撞上 SQLITE_BUSY。
+            app.manage(Arc::new(AppState::new().expect("初始化数据库失败")));
+
             // create=false 的固定小窗（panel / composer）延后到这里创建：
             // 在 Linux GTK3 下，resizable=false 且未设约束的窗口会被强制撑到最小 200×200，
             // 且 tao 会在首次 configure-event 把 resizable 覆写回 false；

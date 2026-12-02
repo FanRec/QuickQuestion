@@ -50,7 +50,7 @@ Linux 包的 glibc 与 webkit2gtk-4.1 要求见上方「环境要求」，不满
 
 ```bash
 npm install
-npm run tauri dev     # 开发调试
+npm run tauri dev     # 开发调试（全局单实例：已运行安装版时 dev 会直接退出，先关掉它）
 npm run tauri build   # 产出安装包（NSIS / MSI）
 
 # 调整内置贴片资源后重生成内联模块（KaTeX 升级时也需要）：
