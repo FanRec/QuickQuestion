@@ -138,6 +138,8 @@ export function ReaderWindow() {
     () => (exchange ? md.render(exchange.answerText) : ""),
     [exchange],
   );
+  // 标题只算一次：同一个字符串要既当正文又当 title 提示。
+  const question = exchange ? questionLabel(exchange) : "";
 
   // 贴图样式：读设置里的 cardPreset，换成同一套 --qq-* 变量层。
   // 设置面板保存后会广播，已经开着的阅读框也就地跟着换。
@@ -271,7 +273,9 @@ export function ReaderWindow() {
     }
   };
 
-  const paste = async () => {
+  // 贴图：把这条问答渲染成 PNG 放进剪贴板。名字不叫 paste——本文件里
+  // 「粘贴」是另一件事（lib/paste 处理输入框里的图片）。
+  const copyImage = async () => {
     setMenu(null);
     if (!exchange) return;
     try {
@@ -307,9 +311,9 @@ export function ReaderWindow() {
           <div className="qq-decor-top" />
           <div className="qq-decor-bottom" />
           <div className="reader-scroll">
-            {exchange && (
-              <div className="reader-question qq-title" title={questionLabel(exchange)}>
-                {questionLabel(exchange)}
+            {question && (
+              <div className="reader-question qq-title" title={question}>
+                {question}
               </div>
             )}
             {error ? (
@@ -373,7 +377,7 @@ export function ReaderWindow() {
             <button type="button" className="ctx-item" onClick={() => void copy()}>
               {selectionRef.current ? "复制选中" : "复制全文"}
             </button>
-            <button type="button" className="ctx-item" onClick={() => void paste()}>
+            <button type="button" className="ctx-item" onClick={() => void copyImage()}>
               贴图
             </button>
             <div className="ctx-divider" />

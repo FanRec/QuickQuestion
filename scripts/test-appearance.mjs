@@ -35,6 +35,7 @@ const EXPECTED = {
   ".markdown .code-lang": [11, 13, 15],
   ".markdown .code-copy": [12, 14, 16],
   ".reader-question": [13, 15, 17],
+  ".reader-empty": [13, 15, 17],
   ".markdown": [15, 17, 19],
   ".detail-notice": [13, 15, 17],
   ".detail-notice.is-ok": [12, 14, 16],
@@ -74,7 +75,7 @@ const FIXTURE = `
   <div class="detail-context">上轮上下文</div>
   <button class="detail-copy">复制</button>
   <textarea class="main-input"></textarea>
-  <div class="reader-card"><div class="reader-question">阅读框里的问题</div></div>
+  <div class="reader-card"><div class="reader-question">阅读框里的问题</div><div class="reader-empty">还没有记录</div></div>
   <div class="markdown"><p>阅读面正文</p></div>
 </div>
 `;

@@ -2,14 +2,15 @@
    DOM 与贴图同构，类名也复用：.qq-frame（外框）/ .qq-card（内卡）/ .qq-title（问题行）/
    .qq-decor-top, .qq-decor-bottom（装饰层）。预设里针对这几个类的规则对阅读框同样生效，
    例如 plain 的「藏装饰、去标题竖条」不用在阅读框这边再写一遍。
-   颜色、渐变、圆角、内边距全部取自 --qq-*（card-tokens 的变量层），没有一个色值写在这里。
+   配色（色板、渐变、边框）全部取自 --qq-*（card-tokens 的变量层），没有第二份色板；
+   文件里仅有两处 rgba(255,255,255) 是卡面的内侧高光，属于材质效果。
 
-   与贴图不同只有两件事，都是必需的：
+   与贴图不同的是**尺寸**：
    1. 尺度：卡片是 800px 海报（正文 20px、圆角 42/30、内边距 20/46/48），
       窗口默认 560 宽且要跟着「正文字号」走，所以所有长度乘同一个 --rd-scale；
    2. 内容盒：贴图底部留 150px 给吉祥物，窗口里内容要滚到底，吉祥物也就在阅读面上省掉。
-   代码块的渲染也不同（阅读面带头栏与复制按钮，贴图是行号），这是 markdown 起点的差异，
-   不是样式的差异。 */
+
+   还有一处是 markdown 起点而非样式：代码块在阅读面带头栏与复制按钮（贴图是行号）。 */
 
 .reader-root {
   width: 100%;
@@ -67,8 +68,8 @@
 
   /* 把卡片的语义色投影到应用令牌上：.markdown 的代码块、表格、链接、分隔线
      因此自动跟着预设走，样式表里不用为阅读框写分支。
-     正文用卡片的 body 色（#494062 在 #f9f6ff 上 8.97:1）；
-     卡片的 muted(#8d859c) 在 13px 只有 3.1:1，不回退到它，次级色留在应用里已过 AA 的值。 */
+     正文用卡片的 body 色（#494062 在近白卡面上约 9.3:1）；
+     卡片的 muted(#8d859c) 只有 3.4:1，15px 下不过 AA，不回退到它。 */
   --text-primary: var(--qq-body);
   --accent: var(--qq-accent);
   --surface-sunken: var(--qq-code-bg);
@@ -183,7 +184,8 @@
   justify-content: center;
   min-height: 100%;
   color: var(--text-tertiary);
-  font-size: 13px;
+  /* 走字号档位：这类提示也会被「正文字号」放大，不写死像素。 */
+  font-size: var(--fs-read-text);
 }
 
 /* 关闭钮：只有一笔手写的叉，没有底盘、没有描边。
@@ -192,8 +194,10 @@
    常驻会挡住右上角的拖动手势。 */
 .reader-close {
   position: absolute;
-  top: 9px;
-  right: 9px;
+  /* 落在内卡上，不压在边框带上：偏移 = 折过尺度的带宽 + 8px。
+     带宽由预设决定（经典 20px、朴素 16px），写死像素会在换预设时错位。 */
+  top: calc(var(--qq-frame-pad) * var(--rd-scale) + 8px);
+  right: calc(var(--qq-frame-pad) * var(--rd-scale) + 8px);
   /* 高于缩放宽带：按钮一旦出现，点击优先于缩放。 */
   z-index: 45;
   width: 26px;
@@ -322,7 +326,7 @@
   background: var(--surface-raised);
   border: 1px solid var(--separator);
   box-shadow: var(--shadow-2);
-  font-size: 11.5px;
+  font-size: var(--fs-read-micro);
   color: var(--text-secondary);
   pointer-events: none;
   animation: reader-toast-in 120ms var(--ease);

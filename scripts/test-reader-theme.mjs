@@ -17,6 +17,7 @@
 //
 // 用法：node scripts/test-reader-theme.mjs
 // 环境变量：EDGE_PATH 指定浏览器可执行文件
+// 需要 Node ≥ 22.18：直接 import 了 src/lib/card-tokens.ts，靠的是 Node 的类型剥离。
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
