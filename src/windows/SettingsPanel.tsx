@@ -137,6 +137,14 @@ export function SettingsPanel() {
     }
   };
 
+  // 「刷新」除了重列目录，还要让已经开着的窗口重读同一份文件：预设是磁盘上的
+  // tokens.css，改完不广播的话，贴图预览会变、已打开的阅读框仍停在旧样式。
+  // 挂载时的 refreshPresets 不带这一步——那时没有谁需要重读。
+  const rescanPresets = async () => {
+    await refreshPresets();
+    await emitSettingsChanged();
+  };
+
   // 每张卡片都用真正的导出渲染器出图：所见即所得，同时验证预设能否加载。
   // 串行渲染避免多个离屏节点互相干扰；cleanup 回收 blob URL，防止跨窗口泄漏。
   useEffect(() => {
@@ -396,7 +404,7 @@ export function SettingsPanel() {
                     {mode === "light" ? "浅色" : "深色"}
                   </button>
                 ))}
-                <button type="button" className="settings-button settings-button--small" onClick={() => void refreshPresets()}>
+                <button type="button" className="settings-button settings-button--small" onClick={() => void rescanPresets()}>
                   刷新
                 </button>
               </div>
@@ -446,7 +454,7 @@ export function SettingsPanel() {
                 aria-label="打开用户预设目录"
                 onClick={() => {
                   void openPresetsDir()
-                    .then(refreshPresets)
+                    .then(rescanPresets)
                     .catch((e) => setPresetDirError(`打开目录失败：${errText(e)}`));
                 }}
               >
@@ -461,7 +469,7 @@ export function SettingsPanel() {
               <span className="settings-hint is-error">当前选择的样式未找到，贴图会失败，请重新选择。</span>
             )}
             {presetDirError && <span className="settings-hint is-error">{presetDirError}</span>}
-            <span className="settings-hint">目录：{PRESET_DIR_HINT} · 增删预设后点「刷新」</span>
+            <span className="settings-hint">目录：{PRESET_DIR_HINT} · 增删或改了预设文件后点「刷新」</span>
           </section>
 
           <section className="settings-group" id="set-hotkey">

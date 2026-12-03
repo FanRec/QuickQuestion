@@ -13,7 +13,8 @@
     "gen:icon": "node scripts/gen-icon.mjs",
     "test:extract": "node scripts/test-extract.mjs",
     "test:appearance": "node scripts/test-appearance.mjs",
-    "test": "node scripts/test-extract.mjs && node scripts/test-appearance.mjs"
+    "test:reader-theme": "node scripts/test-reader-theme.mjs",
+    "test": "node scripts/test-extract.mjs && node scripts/test-appearance.mjs && node scripts/test-reader-theme.mjs"
   },
   "dependencies": {
     "@mdit/plugin-katex": "^1.2.0",

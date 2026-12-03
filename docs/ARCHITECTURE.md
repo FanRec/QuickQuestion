@@ -215,6 +215,15 @@ Markdown 渲染的五个出口（主窗口、阅读框、气泡、剪贴板、�
   贴图用海报版（代码块是行号）；问题行在窗口里单行截断（海报上可以折三行）。
   这是「读」与「贴」两种用途的差异，不是配色差异。
 
+共享靠类名，就必须挡住海报尺度的那一半：预设可以写 `.qq-title{font-size:40px}`（文档允许
+预设写普通规则），这种规则不能把窗口里的问题行撑成海报标题。所以几何与字号用两级特异性
+钉住（`.reader-root .reader-card`、`.reader-card .reader-question`、`.reader-card .reader-sheet`
+的 `padding:0`），颜色与 `display` 仍留在单类，预设该改的照样改。`scripts/test-reader-theme.mjs`
+把这条守住了：注入 plain 变量层后断言圆角变 4.96px、竖条与装饰变 `display:none`、
+再注入 `.qq-title{font-size:40px}` 断言字号仍是 13px。改坏任一处测试立刻变红（已验证过）。
+换预设的实时性走两条：设置页「保存」与「刷新」都广播 `qq://settings-changed`，前者改 id、
+后者让已开的阅读框重读同一份文件。
+
 ### 6.1 贴图样式预设
 
 贴图是导出函数 `PNG = Render(content, theme, presetCss)`。骨架（DOM、markdown、高亮、公式、尺寸）由 `card-css.ts` 固定，预设只通过 `--qq-*` 变量覆盖外观；主题是正交轴，渲染时在 `.qq-frame` 上写 `data-qq-theme`，一份预设可带两套颜色。

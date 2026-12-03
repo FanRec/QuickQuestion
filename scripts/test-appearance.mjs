@@ -74,7 +74,7 @@ const FIXTURE = `
   <div class="detail-context">上轮上下文</div>
   <button class="detail-copy">复制</button>
   <textarea class="main-input"></textarea>
-  <div class="reader-question">阅读框里的问题</div>
+  <div class="reader-card"><div class="reader-question">阅读框里的问题</div></div>
   <div class="markdown"><p>阅读面正文</p></div>
 </div>
 `;

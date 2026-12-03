@@ -18,8 +18,10 @@
 }
 
 /* 外框：贴图卡片那条淡紫渐变边框带。带宽与圆角都从卡片的 token 折出来，
-   预设把 --qq-frame-pad 改成 16px（plain）时这里自动跟着变薄。 */
-.reader-card {
+   预设把 --qq-frame-pad 改成 16px（plain）时这里自动跟着变薄。
+   几何用两级特异性（.reader-root .reader-card）钉住：预设可以写 `.qq-frame{padding:20px}`
+   这类海报尺度规则，颜色与材质该变，窗口的尺寸不该被 20px 撑开。 */
+.reader-root .reader-card {
   /* 海报 800px → 窗口尺度的等比折减。全文件只有这一个比例，别再写第二个数字。 */
   --rd-scale: 0.62;
   position: relative;
@@ -48,11 +50,14 @@
 }
 
 /* 内层：近白卡片，对应贴图的 .qq-card。无外阴影——窗口正好铺满卡片，阴影会被裁掉，
-   边界交给 1px 描边（卡片那边是描边 + 46px 投影一起撑住的）。 */
-.reader-sheet {
+   边界交给 1px 描边（卡片那边是描边 + 46px 投影一起撑住的）。
+   padding 显式归零：预设若给 .qq-card 写了海报内边距，阅读框的内缩应由下面
+   滚动容器按 --qq-card-pad-* 折出来，而不是被撑掉一层。 */
+.reader-card .reader-sheet {
   position: relative;
   width: 100%;
   height: 100%;
+  padding: 0;
   border-radius: calc(var(--qq-card-radius) * var(--rd-scale));
   background: var(--qq-card-bg);
   border: 1px solid var(--qq-border);
@@ -138,16 +143,23 @@
 }
 
 /* 问题作正文首行：多张卡同屏时靠它区分，不做成顶栏，随内容滚走。
-   与贴图的 .qq-title 是同一个类（竖条、颜色、plain 的「去竖条」都共用规则），
-   只是字号跟正文档、超长截断——海报上标题能折三行，窗口里只有一行的高度。 */
+   与贴图的 .qq-title 是同一个类（竖条、颜色、plain 的「去竖条」都共用规则）。
+   下面这条只放位置与配色，预设可以直接改（plain 就是靠 `.qq-title{padding-left:0}`
+   把竖条去掉后的缩进一起收掉的）。 */
 .reader-question {
   position: relative;
   margin: 0 0 16px;
   padding-left: 12px;
+  color: var(--qq-title);
+}
+
+/* 字号与折行是阅读窗口的硬约束：跟「正文字号」档位走，超长单行截断。
+   两级特异性钉住——预设里 `.qq-title{font-size:40px}` 是给 800px 海报写的，
+   在窗口里会把问题行撑成海报标题；海报标题能折三行，窗口只有一行的高度。 */
+.reader-card .reader-question {
   font-size: var(--fs-read-text);
   font-weight: 600;
   line-height: 1.5;
-  color: var(--qq-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
