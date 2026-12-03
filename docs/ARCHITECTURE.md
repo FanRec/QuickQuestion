@@ -21,6 +21,7 @@
 │  save_temp_image                                         │
 │  open_login_window · park_browser_window · browser_status │
 │  get_settings · update_settings · list_card_presets       │
+│  check_update · skip_update                              │
 │  load_card_preset · open_card_presets_dir · set_panel_visible │
 └──────────────────────┬───────────────────────────────────┘
 ┌──────────────────────▼───────────────────────────────────┐
@@ -29,6 +30,7 @@
 │  browser/    Edge 启动/复用、端口探测、生命周期            │
 │  store/      SQLite 仓储（Session / Exchange 单一数据源） │
 │  config.rs   settings.json 读写                          │
+│  update.rs   更新检查：只读版本标签，不下载              │
 │  card_presets.rs  用户贴图预设目录扫描与资源内联          │
 │  tray.rs     托盘菜单与悬浮球可见性单点控制                │
 │  commands/   IPC 实现，唯一编排层                         │
