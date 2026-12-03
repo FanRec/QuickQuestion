@@ -6,40 +6,41 @@
 ## 1. 分层
 
 ```
-┌─ 前端窗口层 (React + TS) ───────────────────────────────┐
-│  panel    悬浮球：主球 + 小球，三态（球 / 内嵌输入条 / 历史）│
-│  composer Alt+Q 独立输入条：同一 Composer 组件的另一实例    │
-│  main     主窗口：会话树 / 搜索 / 详情 + 设置 + 帮助        │
-└──────────────────────┬───────────────────────────────────┘
+┌─ 前端窗口层 (React + TS) ──────────────────────────────────────┐
+│  panel    悬浮球：主球 + 小球，三态（球 / 内嵌输入条 / 历史）  │
+│  composer Alt+Q 独立输入条：同一 Composer 组件的另一实例       │
+│  main     主窗口：会话树 / 搜索 / 详情 + 设置 + 帮助           │
+│  reader   放大阅读框：一条问答一窗，可拖动缩放，最多 4 张      │
+└──────────────────────┬─────────────────────────────────────────┘
                        │ invoke / event（类型化边界）
-┌──────────────────────▼───────────────────────────────────┐
-│  Tauri IPC 命令层 (commands/)                            │
-│  send_message · cancel_message · is_sending              │
-│  list_exchanges · list_sessions · active_session         │
-│  remember_session · switch_session · delete_session      │
-│  delete_exchange · get_exchange · copy_markdown          │
-│  save_temp_image                                         │
-│  open_login_window · park_browser_window · browser_status │
-│  get_settings · update_settings · list_card_presets       │
-│  check_update · skip_update                              │
-│  load_card_preset · open_card_presets_dir · set_panel_visible │
-└──────────────────────┬───────────────────────────────────┘
-┌──────────────────────▼───────────────────────────────────┐
-│  Rust 内核 (src-tauri/src/)                              │
-│  cdp/        CDP WebSocket 客户端、注入脚本、流式轮询      │
-│  browser/    Edge 启动/复用、端口探测、生命周期            │
-│  store/      SQLite 仓储（Session / Exchange 单一数据源） │
-│  config.rs   settings.json 读写                          │
-│  update.rs   更新检查：只读版本标签，不下载              │
-│  card_presets.rs  用户贴图预设目录扫描与资源内联          │
-│  tray.rs     托盘菜单与悬浮球可见性单点控制                │
-│  commands/   IPC 实现，唯一编排层                         │
-│  model.rs    Session / Exchange / BrowserStatus 领域类型 │
-└──────────────────────┬───────────────────────────────────┘
+┌──────────────────────▼─────────────────────────────────────────┐
+│  Tauri IPC 命令层 (commands/)                                  │
+│  send_message · cancel_message · is_sending                    │
+│  list_exchanges · list_sessions · active_session               │
+│  remember_session · switch_session · delete_session            │
+│  delete_exchange · get_exchange · copy_markdown                │
+│  save_temp_image                                               │
+│  open_login_window · park_browser_window · browser_status      │
+│  get_settings · update_settings · list_card_presets            │
+│  check_update · skip_update                                    │
+│  load_card_preset · open_card_presets_dir · set_panel_visible  │
+└──────────────────────┬─────────────────────────────────────────┘
+┌──────────────────────▼─────────────────────────────────────────┐
+│  Rust 内核 (src-tauri/src/)                                    │
+│  cdp/        CDP WebSocket 客户端、注入脚本、流式轮询          │
+│  browser/    Edge 启动/复用、端口探测、生命周期                │
+│  store/      SQLite 仓储（Session / Exchange 单一数据源）      │
+│  config.rs   settings.json 读写                                │
+│  update.rs   更新检查：只读版本标签，不下载                    │
+│  card_presets.rs  用户贴图预设目录扫描与资源内联               │
+│  tray.rs     托盘菜单与悬浮球可见性单点控制                    │
+│  commands/   IPC 实现，唯一编排层                              │
+│  model.rs    Session / Exchange / BrowserStatus 领域类型       │
+└──────────────────────┬─────────────────────────────────────────┘
                        │ CDP WebSocket / 文件 IO
-┌──────────────────────▼───────────────────────────────────┐
-│  外部系统：Edge(DeepSeek 网页) · SQLite 文件 · 剪贴板    │
-└──────────────────────────────────────────────────────────┘
+┌──────────────────────▼─────────────────────────────────────────┐
+│  外部系统：Edge(DeepSeek 网页) · SQLite 文件 · 剪贴板          │
+└────────────────────────────────────────────────────────────────┘
 ```
 
 进程级不变量：**同时只允许一个实例**。`tauri-plugin-single-instance` 在 Builder 里最先注册，
@@ -148,16 +149,35 @@ SPA 导航晚于回复完成而拿不到时，照常落库并交付答案（不�
 - 悬浮球可见性由后端 `set_panel_visible` 单点收口：托盘菜单、托盘左键、球右键菜单、Alt+F4
   都走它，实际窗口状态与托盘文案一起更新，再广播给前端收起临时 UI。
 
+### 5.1 阅读框窗口（运行期创建）
+
+`panel` / `composer` / `main` 由 `tauri.conf.json` 静态声明；阅读框是唯一按需创建的窗口，
+因此它不能靠配置文件约束行为，规则全在 `src/lib/reader.ts`：
+
+- label 为 `reader-<exchangeId>`，一条问答一张，天然去重；关闭即销毁，不常驻。
+- 上限 4 张（`READER_MAX`）。超限不排队、不替换，由调用方提示用户先关一张。
+- **隐藏创建 → 物理像素定位 → 窗口首帧后自行 `show`**。顺序不能颠倒：构造选项的
+  `x/y/width/height` 是逻辑像素，定位统一走 `set_window_bounds`（物理像素，与面板/输入条
+  同一条路径）；早于页面加载 `show` 会露出 WebView 白底，所以显示由 `ReaderWindow` 自己触发。
+- 内容真相仍只在库里：URL 只带 id，窗口启动后 `get_exchange` 取正文，不传正文、不依赖
+  跨窗口事件。
+- 权限靠 capability 的窗口 glob `reader-*` 授予，新增运行期窗口时必须同步那一条。
+
 ## 6. 设计令牌（src/styles/tokens.css）
 
 唯一视觉事实源，组件只消费 CSS 变量，换肤不改组件：
 品牌紫主色 + 语义色（success/danger）、中性色阶、表面色阶、R8/R12/R16 圆角、
 S1–S3 阴影、160ms `cubic-bezier(.2,.8,.2,1)` 动效、明暗双主题（`:root[data-theme]`）。
 
-Markdown 渲染的四个出口（主窗口、气泡、剪贴板、贴图）共用 `src/lib/markdown.ts` 的
-`createMarkdown({ katexOutput, highlight })` 基线：解析选项与安全设置只有一处定义，
-差异由参数显式登记。排版 CSS 则按场景分开维护、不合并——详情栏、304px 气泡、导出卡片
-的字号与间距没有共同值，合并只能靠变量层层覆盖，反而更难读。
+Markdown 渲染的五个出口（主窗口、阅读框、气泡、剪贴板、贴图）共用 `src/lib/markdown.ts`
+的 `createMarkdown({ katexOutput, highlight })` 基线：解析选项与安全设置只有一处定义，
+差异由参数显式登记。其中主窗口与阅读框是同一种「给人读」的形态，再往上收一层
+`createReadingMarkdown()`——代码块头栏（语言名 + 复制按钮）与宽表滚动容器只定义一次，
+事件委托靠 `data-code-copy` 命中，两处 DOM 必须逐字一致，因此不留给调用方拼装。
+
+排版 CSS 分两类：阅读面（`styles/markdown.css` 的 `.markdown`，字号/行高/46em 行宽）
+只有一套，主窗口详情与阅读框共用；气泡与导出卡片的字号间距没有共同值，各自维护，
+不合并——合并只能靠变量层层覆盖，反而更难读。
 
 ### 6.1 贴图样式预设
 
@@ -170,12 +190,12 @@ Markdown 渲染的四个出口（主窗口、气泡、剪贴板、贴图）共�
 主题（明/暗/跟随系统）与阅读区字号档位都不是配置项，而是 localStorage 里的两份独立状态
 （`qq-theme`、`qq-text-size`），由 `lib/theme.ts` 与 `lib/text-size.ts` 各自 load/apply/watch。
 放进 `config.json` 会引入一次异步读取，首帧必然先闪错误配色；localStorage 是同步的，
-`main.tsx` 在 render 之前就能把 DOM 属性写完。三个窗口同源共享，跨窗口同步靠 `storage` 事件。
+`main.tsx` 在 render 之前就能把 DOM 属性写完。四个窗口同源共享，跨窗口同步靠 `storage` 事件。
 
 | 偏好 | DOM 投影 | 消费范围 |
 |---|---|---|
 | `ThemeMode` | `:root[data-theme]` | 全部窗口，切换 25 个颜色令牌 + 7 个代码高亮令牌 |
-| `TextSize` | `:root[data-text-size]` | 仅主窗口阅读区；改一个 `--fs-boost`（0/2/4px），9 个 `--fs-read-*` 令牌由 `calc()` 派生 |
+| `TextSize` | `:root[data-text-size]` | 主窗口阅读区与阅读框；改一个 `--fs-boost`（0/2/4px），9 个 `--fs-read-*` 令牌由 `calc()` 派生 |
 
 字号刻意不用 `setZoom`、也不做根字号 + rem 全量改造：前者连 padding 与圆角一起放大，
 后者会把侧栏的像素布局一起带偏。悬浮球（132×56）与输入条（320×60）是定尺寸窗口，
@@ -186,7 +206,7 @@ Markdown 渲染的四个出口（主窗口、气泡、剪贴板、贴图）共�
 再经 `sync_theme` 回报勾选态。后端因此不缓存主题，勾选态纯粹是镜像。
 
 回归见 `scripts/test-appearance.mjs`：用无头 Edge 读 `getComputedStyle`，
-断言 16 个选择器 × 3 档的字号，以及文字令牌在四种表面上均满足 WCAG AA 4.5:1。
+断言 18 个选择器 × 3 档的字号，以及文字令牌在四种表面上均满足 WCAG AA 4.5:1。
 这两类错误都不会在运行时暴露（变量名写错只会静默失效），必须由测试兜住。
 
 ## 8. 失败路径

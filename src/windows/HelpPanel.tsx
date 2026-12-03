@@ -86,6 +86,10 @@ export function HelpPanel() {
             <li>
               <strong>主窗口</strong>：从气泡点「打开」或托盘菜单进入，用来翻历史、搜问题和复制。
             </li>
+            <li>
+              <strong>放大阅读</strong>：气泡上第一个按钮把这条问答摊成独立阅读框——可拖动、
+              可自由缩放、常驻最上层，最多同时开 4 张；历史条目的「更多」里也能直接开。
+            </li>
           </ul>
         </section>
 
@@ -95,7 +99,7 @@ export function HelpPanel() {
             <li><strong>大球</strong>展开/收起输入条，<strong>小球</strong>展开/收起历史列表。</li>
             <li>右键球可隐藏。状态栏图标右键菜单的「显示/隐藏悬浮球」会按当前状态切换，左键图标可直接显示。</li>
             <li>整块都能拖动；展开时球本身的位置不会移动。</li>
-            <li>历史条目右侧两个图标：直接复制整条问答，以及「更多」菜单（查看 / 复制为图片 / 删除）。</li>
+            <li>历史条目右侧两个图标：直接复制整条问答，以及「更多」菜单（查看 / 放大阅读 / 复制为图片 / 删除）。</li>
           </ul>
         </section>
 
@@ -143,6 +147,7 @@ export function HelpPanel() {
           <ul className="help-list">
             <li><kbd>Alt+Q</kbd> 随时唤起独立输入条（可在设置里修改）。</li>
             <li><kbd>Enter</kbd> 发送 · <kbd>Shift+Enter</kbd> 换行。</li>
+            <li><kbd>Esc</kbd> 关闭当前阅读框。</li>
           </ul>
         </section>
 
