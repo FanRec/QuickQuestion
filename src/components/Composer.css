@@ -103,7 +103,7 @@
   overflow-x: auto;
 }
 .composer-bubble-md code {
-  font-family: "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font-mono);
 }
 .composer-bubble-md pre code { font-size: 11.5px; line-height: 1.6; }
 .composer-bubble-md :not(pre) > code {
@@ -113,12 +113,11 @@
   border: 1px solid var(--separator);
   font-size: 11.5px;
 }
+/* 窄列放不下多列表格：交给 .table-wrap 横向滚动（与详情栏同一套），
+   表格本身保持正常布局，不能改成 display:block——那会让列宽失效。 */
+.composer-bubble-md .table-wrap { margin: 8px 0; }
 .composer-bubble-md table {
-  /* 窄列放不下多列表格：块级化后横向滚动，而不是把气泡顶宽或压成一列。 */
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-  margin: 8px 0;
+  border-collapse: collapse;
   font-size: 11.5px;
 }
 .composer-bubble-md th,

@@ -16,7 +16,7 @@
 
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join, resolve, dirname } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 
@@ -89,6 +89,8 @@ function runFixture(browser, name, fragment, source) {
   }
   const payload = JSON.parse(Buffer.from(hit[1], "base64").toString("utf8"));
   if (!payload.found) throw new Error("定位失败：脚本没找到本轮回复节点");
+  // 空文本必须当失败：否则 golden 会是空文件，测试永远"通过"但实际什么都没抽到。
+  if (!payload.text || !payload.text.trim()) throw new Error("抽取结果为空");
   return payload.text;
 }
 

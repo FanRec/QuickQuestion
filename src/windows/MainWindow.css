@@ -718,7 +718,7 @@
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
 .markdown .code-lang {
-  font: 400 var(--text-xs)/1.6 "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font: 400 var(--text-xs)/1.6 var(--font-mono);
   color: var(--text-tertiary);
 }
 .markdown .code-copy {
@@ -758,7 +758,7 @@
 }
 
 .markdown code {
-  font-family: "SF Mono", "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
 }
 
@@ -801,11 +801,8 @@
   font-size: 14px;
 }
 
-/* 宽表横向滚动：不加这层，多列表格会把详情栏顶出横向滚动条。 */
-.markdown .table-wrap {
-  margin: 14px 0;
-  overflow-x: auto;
-}
+/* 横向滚动行为由 global.css 的 .table-wrap 统一，这里只管详情栏的间距。 */
+.markdown .table-wrap { margin: 14px 0; }
 .markdown .table-wrap > table { margin: 0; }
 
 .markdown th,

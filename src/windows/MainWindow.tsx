@@ -5,8 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { copyAsImage, copyAsRichText } from "../lib/copy";
-import { highlightToHtml } from "../lib/highlight";
-import { createMarkdown } from "../lib/markdown";
+import { createMarkdown, withTableWrapper } from "../lib/markdown";
 import { markdownLinkHref } from "../lib/markdown-links";
 import {
   activeSession,
@@ -32,9 +31,7 @@ import mascot from "../assets/mascot.png";
 import logo from "../assets/logo.png";
 import "./MainWindow.css";
 
-const md = createMarkdown();
-// 代码高亮与贴图保持同一套（highlight.js），否则同一回答在两处观感不一致。
-md.set({ highlight: highlightToHtml });
+const md = createMarkdown({ highlight: true });
 // 代码块自带头栏：语言名 + 复制按钮。按钮内容由事件委托读取 <code>，
 // 不把代码副本塞进 HTML 属性；这里只负责结构。
 const defaultFence = md.renderer.rules.fence!;
@@ -48,20 +45,7 @@ md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   return `<div class="code-block">${head}${defaultFence(tokens, idx, options, env, self)}</div>`;
 };
 // 宽表在详情栏里会溢出：包一层容器做横向滚动，而不是让整个详情区横向滚动。
-const defaultTableOpen = md.renderer.rules.table_open;
-const defaultTableClose = md.renderer.rules.table_close;
-md.renderer.rules.table_open = (tokens, idx, options, env, self) =>
-  `<div class="table-wrap">${
-    defaultTableOpen
-      ? defaultTableOpen(tokens, idx, options, env, self)
-      : self.renderToken(tokens, idx, options)
-  }`;
-md.renderer.rules.table_close = (tokens, idx, options, env, self) =>
-  `${
-    defaultTableClose
-      ? defaultTableClose(tokens, idx, options, env, self)
-      : self.renderToken(tokens, idx, options)
-  }</div>`;
+withTableWrapper(md);
 type Panel = "list" | "settings" | "help";
 type Menu =
   | { x: number; y: number; kind: "session"; sessionId: string }
@@ -152,6 +136,13 @@ export function MainWindow() {
   const selected = useMemo(
     () => allExchanges.find((e) => e.id === selectedId) ?? null,
     [allExchanges, selectedId],
+  );
+
+  // 渲染整篇回答要解析 Markdown + 公式，不能放在 JSX 里：菜单开合、提示消失
+  // 这类状态变化都会重跑组件，否则每次都要重新解析一遍（长回答上是毫秒级抖动）。
+  const answerHtml = useMemo(
+    () => (selected ? md.render(selected.answerText) : ""),
+    [selected?.answerText],
   );
 
   // 接续行描述的是"这条输入条下一次发送会接到哪里"，因此由 currentId 与绑定状态决定，
@@ -689,7 +680,7 @@ export function MainWindow() {
                     <div
                       className="turn-answer markdown"
                       onClick={onMarkdownClick}
-                      dangerouslySetInnerHTML={{ __html: md.render(selected.answerText) }}
+                      dangerouslySetInnerHTML={{ __html: answerHtml }}
                     />
                   </div>
                 )}

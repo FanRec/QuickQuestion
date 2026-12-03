@@ -101,6 +101,12 @@ struct Exchange {
 
 前端拿到的 delta 是**全量替换**而非拼接：丢一次增量下一条自动补齐，简单可靠。
 
+**回复的序列化**：读取脚本在 `src-tauri/src/cdp/read_reply.js`（`include_str!` 引入，便于格式化
+与回归）。它按 DOM 结构递归生成 Markdown，只读 `textContent`：不依赖 `innerText` 的布局语义
+（节点脱离文档后 `innerText` 会退化为 `textContent`，段落与换行边界全部丢失，且入库后无法还原），
+也不修改页面上的任何节点。回归跑 `node scripts/test-extract.mjs`，用系统 Edge 无头执行完整的
+「定位本轮回复 → 序列化」链路，fixture 与期望输出在 `scripts/fixtures/`。
+
 **chat_id 的按需补绑**：新建会话首条回复的 chat_id 来自 done 时刻的网页 URL（最多等 5s）。
 SPA 导航晚于回复完成而拿不到时，照常落库并交付答案（不阻塞用户、不丢回复），会话保持未绑定。
 下次用户在同一会话发送时，`send_inner` 在持有发送权、网页 URL 已由上次交互切稳的前提下补绑：
@@ -144,6 +150,11 @@ SPA 导航晚于回复完成而拿不到时，照常落库并交付答案（不�
 唯一视觉事实源，组件只消费 CSS 变量，换肤不改组件：
 品牌紫主色 + 语义色（success/danger）、中性色阶、表面色阶、R8/R12/R16 圆角、
 S1–S3 阴影、160ms `cubic-bezier(.2,.8,.2,1)` 动效、明暗双主题（`:root[data-theme]`）。
+
+Markdown 渲染的四个出口（主窗口、气泡、剪贴板、贴图）共用 `src/lib/markdown.ts` 的
+`createMarkdown({ katexOutput, highlight })` 基线：解析选项与安全设置只有一处定义，
+差异由参数显式登记。排版 CSS 则按场景分开维护、不合并——详情栏、304px 气泡、导出卡片
+的字号与间距没有共同值，合并只能靠变量层层覆盖，反而更难读。
 
 ### 6.1 贴图样式预设
 

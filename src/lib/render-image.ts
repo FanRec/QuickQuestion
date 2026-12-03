@@ -1,15 +1,8 @@
 import hljs from "highlight.js/lib/common";
 import { BASE_CARD_CSS, type CardTheme } from "./card-css";
+import { escapeHtml } from "./highlight";
 import { KATEX_CSS_INLINE } from "./inline-assets";
 import { createMarkdown } from "./markdown";
-
-function escapeText(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 // 贴图导出给外部看图工具，同样只要 KaTeX 可视层；标题/代码块由下面的 rules 改写。
 const md = createMarkdown({ katexOutput: "html" });
@@ -55,9 +48,9 @@ function renderCodeBlock(code: string, lang: string): string {
       try {
         html = language
           ? hljs.highlight(line, { language, ignoreIllegals: true }).value
-          : escapeText(line);
+          : escapeHtml(line);
       } catch {
-        html = escapeText(line);
+        html = escapeHtml(line);
       }
       return `<div class="qq-code-line"><span class="qq-code-no">${i + 1}</span><span class="qq-code-text">${html || "&nbsp;"}</span></div>`;
     })
@@ -184,7 +177,7 @@ export async function markdownToPng(
   const questionParts = renderQuestion(question);
   const bodyHtml =
     `<div class="qq-frame" data-qq-theme="${theme}"><div class="qq-card">` +
-    `<div class="qq-content"><h1 class="qq-title">${escapeText(questionParts.title)}</h1>` +
+    `<div class="qq-content"><h1 class="qq-title">${escapeHtml(questionParts.title)}</h1>` +
     `${questionParts.bodyHtml}${answerHtml}</div>` +
     '<div class="qq-decor-top"></div><div class="qq-decor-bottom"></div><div class="qq-mascot"></div>' +
     "</div></div>";

@@ -86,3 +86,9 @@ input:focus-visible,
 .hljs-type,
 .hljs-tag,
 .hljs-class .hljs-title { color: var(--code-type); }
+
+/* markdown 表格的横向滚动容器（由 lib/markdown 的 withTableWrapper 注入）。
+   主窗口与气泡共用同一套滚动行为，各自只覆盖间距，避免出现两种实现。 */
+.table-wrap {
+  overflow-x: auto;
+}

@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { copyAsImage, copyAsRichText } from "../lib/copy";
-import { highlightToHtml } from "../lib/highlight";
-import { createMarkdown } from "../lib/markdown";
+import { createMarkdown, withTableWrapper } from "../lib/markdown";
 import { markdownLinkHref } from "../lib/markdown-links";
 import {
   activeSession,
@@ -27,9 +26,9 @@ import { showWindow } from "../lib/windows";
 import mascotFace from "../assets/mascot-face.png";
 import "./Composer.css";
 
-// 与主窗口共用同一套渲染基线，只有尺寸相关的样式不同（见 Composer.css 的 .composer-bubble-md）。
-const md = createMarkdown();
-md.set({ highlight: highlightToHtml });
+// 与主窗口共用同一套渲染基线（含高亮与表格包裹），只有尺寸相关的样式不同。
+const md = createMarkdown({ highlight: true });
+withTableWrapper(md);
 
 /** 内容高度变化时上报，宿主窗口据此调整自身尺寸。 */
 export type ComposerProps = {
@@ -81,6 +80,12 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
   const dragRef = useRef({ x: 0, y: 0, moved: false });
 
   const bubbleShown = streaming || answer !== null || error !== null;
+  // 只在回复结束后解析一次：流式期间每来一段 delta 都重排 Markdown 与公式既慢又抖，
+  // 而那时用户看的是「在不在动」。streaming 进依赖，结束后恰好重算一次。
+  const answerHtml = useMemo(
+    () => (answer && !streaming ? md.render(answer) : ""),
+    [answer, streaming],
+  );
   // 只认结构化错误码：后端登录类错误统一带 loginRequired，不再靠文案猜。
   const needLogin = errorKind === "loginRequired";
   // 发出请求但还没收到任何流式文本：显示骨架屏，比空白气泡友好。
@@ -402,7 +407,7 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
                     // 用户连复制和打开都做不了。这里只让这次点击无声失败。
                     if (href) void openUrl(href).catch(() => undefined);
                   }}
-                  dangerouslySetInnerHTML={{ __html: md.render(answer ?? "") }}
+                  dangerouslySetInnerHTML={{ __html: answerHtml }}
                 />
               )}
             </>

@@ -184,8 +184,12 @@
       var marker = ordered ? (start + n) + '. ' : '- ';
       n++;
       // 任务列表：<li><input type=checkbox checked> 文案</li> → "- [x] 文案"
-      var box = li.querySelector('input[type="checkbox"]');
-      if (box) marker = (ordered ? (start + n - 1) + '. ' : '- ') + (box.checked || box.hasAttribute('checked') ? '[x] ' : '[ ] ');
+      // 变量名避开外层的 box（消息定位用的那个），否则读代码时极易看串。
+      var checkbox = li.querySelector('input[type="checkbox"]');
+      if (checkbox) {
+        marker = (ordered ? (start + n - 1) + '. ' : '- ') +
+          (checkbox.checked || checkbox.hasAttribute('checked') ? '[x] ' : '[ ] ');
+      }
       var head = '';
       var nested = [];
       for (var k = 0; k < li.childNodes.length; k++) {

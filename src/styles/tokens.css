@@ -5,6 +5,8 @@
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei",
     "Segoe UI", sans-serif;
+  /* 等宽字体：代码块、行内代码、代码语言标签共用一份，避免各处抄写漂移。 */
+  --font-mono: "SF Mono", "Cascadia Mono", Consolas, monospace;
 
   /* 品牌 */
   --accent: #7c5ce8;
