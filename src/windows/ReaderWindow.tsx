@@ -4,6 +4,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { copyAsImage, copyAsRichText } from "../lib/copy";
 import { copyCodeFromEvent } from "../lib/code-block";
+import { clampMenuToViewport } from "../lib/menu";
 import { createReadingMarkdown } from "../lib/markdown";
 import { markdownLinkHref } from "../lib/markdown-links";
 import { errText, getExchange } from "../lib/api";
@@ -148,11 +149,9 @@ export function ReaderWindow() {
   const openMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     if ((e.target as HTMLElement).closest(".ctx-menu")) return;
+    // 点菜单会清掉 DOM 选区，先把选中内容取出来。
     selectionRef.current = window.getSelection()?.toString() ?? "";
-    setMenu({
-      x: Math.min(e.clientX, window.innerWidth - 168),
-      y: Math.min(e.clientY, window.innerHeight - 120),
-    });
+    setMenu({ x: e.clientX, y: e.clientY });
   };
 
   const copy = async () => {
@@ -209,7 +208,7 @@ export function ReaderWindow() {
             <div className="reader-empty">{error}</div>
           ) : (
             <div
-              className="reader-body markdown"
+              className="markdown"
               onClick={onBodyClick}
               dangerouslySetInnerHTML={{ __html: html }}
             />
@@ -253,6 +252,7 @@ export function ReaderWindow() {
         {menu && (
           <div
             className="ctx-menu"
+            ref={clampMenuToViewport}
             style={{ left: menu.x, top: menu.y }}
             data-no-drag
             onClick={(e) => e.stopPropagation()}

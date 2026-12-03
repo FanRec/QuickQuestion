@@ -5,6 +5,7 @@ import { copyAsImage, copyAsRichText } from "../lib/copy";
 import { IconButton } from "../components/IconButton";
 import { Composer } from "../components/Composer";
 import { deleteExchange, errText, isSending, listExchanges, setPanelVisible } from "../lib/api";
+import { clampMenuToViewport } from "../lib/menu";
 import { openReader, READER_MAX } from "../lib/reader";
 import {
   emitRefresh,
@@ -436,26 +437,14 @@ export function PanelWindow() {
                         onClick={(e) => {
                           e.stopPropagation();
                           const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                          // 菜单固定宽高，先夹回窗口内，下方放不下就翻到按钮上方。
-                          // 不这样做的话，列表末尾的「更多」菜单会被窗口底边裁掉。
-                          const menuW = 132;
-                          const menuH = 148;
-                          const x = Math.max(
-                            8,
-                            Math.min(rect.right - menuW, window.innerWidth - menuW - 8),
-                          );
-                          const below = rect.bottom + 4;
-                          const y =
-                            below + menuH > window.innerHeight
-                              ? Math.max(8, rect.top - menuH - 4)
-                              : below;
+                          // 位置只表达「从哪冒出来」，越界由菜单自身的夹取兜住。
                           setHistoryMenu((prev) =>
                             prev?.id === item.id
                               ? null
                               : {
                                   id: item.id,
-                                  x,
-                                  y,
+                                  x: rect.left,
+                                  y: rect.bottom + 4,
                                   anchor: { left: rect.left, top: rect.top },
                                 },
                           );
@@ -502,6 +491,7 @@ export function PanelWindow() {
       {historyMenu && (
         <div
           className="panel-history-menu"
+          ref={clampMenuToViewport}
           style={{ left: historyMenu.x, top: historyMenu.y }}
           onClick={(e) => e.stopPropagation()}
         >

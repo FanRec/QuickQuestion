@@ -430,11 +430,9 @@
   word-break: break-word;
 }
 
+/* 字号/行高/行宽由 styles/markdown.css 的 .markdown 基线提供。 */
 .turn-answer {
-  font-size: var(--fs-read-body);
-  line-height: 1.8;
   color: var(--text-primary);
-  max-width: 46em;
   user-select: text;
 }
 
@@ -452,8 +450,10 @@
   color: var(--accent);
 }
 
+/* 提示条：输入区上方的固定反馈位，与输入卡片同一条左右边线。 */
 .detail-notice {
-  margin-top: 16px;
+  flex: none;
+  margin: 0 16px 8px;
   padding: 10px 14px;
   border-radius: var(--radius-sm);
   font-size: var(--fs-read-text);
@@ -486,7 +486,8 @@
   background: transparent;
   color: var(--text-secondary);
   font-size: var(--fs-read-action);
-  padding: 4px 0;
+  /* 与错误态共用内边距，切换两类提示时文字不横跳。 */
+  padding: 4px 14px;
 }
 
 /* ── 底部输入区 ── */

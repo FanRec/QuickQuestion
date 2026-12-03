@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { copyAsImage, copyAsRichText } from "../lib/copy";
 import { copyCodeFromEvent } from "../lib/code-block";
+import { clampMenuToViewport } from "../lib/menu";
 import { createReadingMarkdown } from "../lib/markdown";
 import { markdownLinkHref } from "../lib/markdown-links";
 import {
@@ -652,27 +653,29 @@ export function MainWindow() {
                 {!streaming && !selected && (
                   <div className="detail-empty">从左侧选一条问题查看，或在下方提问</div>
                 )}
-
-                {notice && (
-                  <div className={`detail-notice ${notice.kind === "ok" ? "is-ok" : "is-error"}`}>
-                    <span>{notice.text}</span>
-                    {notice.code === "loginRequired" && (
-                      <button
-                        type="button"
-                        className="detail-notice-action"
-                        onClick={() => {
-                          void invoke("open_login_window").then(
-                            () => setNotice(null),
-                            (e) => setNotice({ text: `打开登录窗口失败：${errText(e)}`, kind: "error" }),
-                          );
-                        }}
-                      >
-                        去登录
-                      </button>
-                    )}
-                  </div>
-                )}
               </div>
+
+              {/* 提示固定在输入区上方，不进滚动区：提示是对"刚做的那次操作"的反馈
+                  （发送失败、需登录、复制结果），长答案在场时留在正文末尾必然看不见。 */}
+              {notice && (
+                <div className={`detail-notice ${notice.kind === "ok" ? "is-ok" : "is-error"}`}>
+                  <span>{notice.text}</span>
+                  {notice.code === "loginRequired" && (
+                    <button
+                      type="button"
+                      className="detail-notice-action"
+                      onClick={() => {
+                        void invoke("open_login_window").then(
+                          () => setNotice(null),
+                          (e) => setNotice({ text: `打开登录窗口失败：${errText(e)}`, kind: "error" }),
+                        );
+                      }}
+                    >
+                      去登录
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* 流式期间不显示接续行：本轮新会话的 chat_id 要到 done 才绑定，
                   此刻按绑定状态判定必然显示"未接续"，而实际上发送权已被本轮占住。 */}
@@ -786,7 +789,12 @@ export function MainWindow() {
       </div>
 
       {menu && (
-        <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
+        <div
+          className="ctx-menu"
+          ref={clampMenuToViewport}
+          style={{ left: menu.x, top: menu.y }}
+          onClick={(e) => e.stopPropagation()}
+        >
           {menu.kind === "session" ? (
             <>
               <button
