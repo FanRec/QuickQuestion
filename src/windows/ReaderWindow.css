@@ -1,6 +1,7 @@
 /* 阅读框：界面上只有一张卡片。
    没有顶栏、底栏、问题栏与常驻按钮——拖动靠内边距环，缩放靠外缘 8px，
-   关闭钮 hover 才出现，动作在右键菜单里。 */
+   关闭钮 hover 才出现，动作在右键菜单里。
+   正文排版与字号走 styles/markdown.css 的 .markdown 基线，与主窗口同一套阅读尺度。 */
 
 .reader-root {
   width: 100%;
@@ -76,13 +77,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.reader-body {
-  font-size: var(--fs-read-body);
-  line-height: 1.8;
-  /* 窗口再宽也只到 46em：再长的行读起来会丢行。 */
-  max-width: 46em;
 }
 
 .reader-empty {

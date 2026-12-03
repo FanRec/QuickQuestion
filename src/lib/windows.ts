@@ -4,6 +4,7 @@ import {
   getCurrentWindow,
   monitorFromPoint,
   primaryMonitor,
+  type Monitor,
 } from "@tauri-apps/api/window";
 import { setWindowBounds } from "./api";
 
@@ -96,12 +97,10 @@ async function knownGeometry(label: WindowLabel): Promise<Geometry> {
   return g;
 }
 
-/** 显示器工作区（已排除任务栏）。窗口未上屏时 currentMonitor 可能为 null，退回主屏。 */
-async function workArea(anchor?: ComposerAnchor) {
-  // 有光标锚点时以光标所在屏为准：输入条窗口可能还停在另一块屏上。
-  const mon = anchor
-    ? ((await monitorFromPoint(anchor.x, anchor.y)) ?? (await primaryMonitor()))
-    : ((await currentMonitor()) ?? (await primaryMonitor()));
+/** 显示器工作区（已排除任务栏），几何单位是物理像素。 */
+export type WorkArea = { x: number; y: number; w: number; h: number; scale: number };
+
+function toWorkArea(mon: Monitor | null): WorkArea | null {
   if (!mon) return null;
   const area = mon.workArea ?? { position: mon.position, size: mon.size };
   return {
@@ -113,13 +112,26 @@ async function workArea(anchor?: ComposerAnchor) {
   };
 }
 
+/**
+ * 当前窗口所在屏的工作区。窗口未上屏时 currentMonitor 可能为 null，退回主屏。
+ * 阅读框的首次定位也用它——锚点就是当前窗口里的元素，同一块屏。
+ */
+export async function currentWorkArea(): Promise<WorkArea | null> {
+  return toWorkArea((await currentMonitor()) ?? (await primaryMonitor()));
+}
+
+/** 光标所在屏的工作区：输入条可能还停在另一块屏上，不能按当前窗口算。 */
+async function workAreaAt(anchor: ComposerAnchor): Promise<WorkArea | null> {
+  return toWorkArea((await monitorFromPoint(anchor.x, anchor.y)) ?? (await primaryMonitor()));
+}
+
 /** 首次摆放：先上屏再定位，贴屏幕右下角，初始为收起态（只有球）。 */
 export function placePanelBottomRight(height: number) {
   return enqueueGeometry("panel", async () => {
     const win = getCurrentWindow();
     // 窗口未显示时 currentMonitor 拿不到所在屏，必须先 show 再算位置。
     await win.show();
-    const area = await workArea();
+    const area = await currentWorkArea();
     if (!area) return;
     const s = area.scale;
     const w = Math.round(ORB_W * s);
@@ -140,7 +152,7 @@ export function placeComposer(anchor: ComposerAnchor, height: number, width = PA
   return enqueueGeometry("composer", async () => {
     const win = await WebviewWindow.getByLabel("composer");
     if (!win) return;
-    const area = await workArea(anchor);
+    const area = await workAreaAt(anchor);
     if (!area) return;
     const s = area.scale;
     const w = Math.round(width * s);

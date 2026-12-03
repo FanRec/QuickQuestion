@@ -1,10 +1,7 @@
 import { getAllWebviewWindows, WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import {
-  currentMonitor,
-  getCurrentWindow,
-  primaryMonitor,
-} from "@tauri-apps/api/window";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { setWindowBounds } from "./api";
+import { currentWorkArea } from "./windows";
 
 /**
  * 阅读框：一条问答一张独立窗口，最多同时 4 张。
@@ -79,22 +76,15 @@ type Bounds = { x: number; y: number; width: number; height: number };
  */
 async function computeBounds(anchor: ReaderAnchor, count: number): Promise<Bounds> {
   const win = getCurrentWindow();
-  const [scale, origin, monitor] = await Promise.all([
-    win.scaleFactor(),
-    win.outerPosition(),
-    currentMonitor().catch(() => null),
-  ]);
-  // 窗口还没上屏时 currentMonitor 可能为 null，退回主屏而不是抛错。
-  const area = (monitor ?? (await primaryMonitor().catch(() => null)))?.workArea;
+  const [origin, area] = await Promise.all([win.outerPosition(), currentWorkArea()]);
+  // 拿不到工作区就无法定位（会把窗口丢到屏幕外），如实失败而不是猜一个尺寸。
+  if (!area) throw new Error("拿不到显示器工作区");
 
+  const scale = area.scale;
   const gap = Math.round(EDGE_GAP * scale);
-  // 拿不到工作区时给一个保守的 1280×800，只为不阻断打开。
-  const work = area
-    ? { x: area.position.x, y: area.position.y, w: area.size.width, h: area.size.height }
-    : { x: 0, y: 0, w: Math.round(1280 * scale), h: Math.round(800 * scale) };
 
-  const maxW = Math.max(1, work.w - gap * 2);
-  const maxH = Math.max(1, work.h - gap * 2);
+  const maxW = Math.max(1, area.w - gap * 2);
+  const maxH = Math.max(1, area.h - gap * 2);
   const width = Math.max(
     Math.round(MIN_WIDTH * scale),
     Math.min(Math.round(WIDTH * scale), maxW),
@@ -102,14 +92,14 @@ async function computeBounds(anchor: ReaderAnchor, count: number): Promise<Bound
   // 默认占工作区七成高，但不低于最小高度、也不超出工作区。
   const height = Math.max(
     Math.round(MIN_HEIGHT * scale),
-    Math.min(Math.round(HEIGHT * scale), Math.round(work.h * 0.7), maxH),
+    Math.min(Math.round(HEIGHT * scale), Math.round(area.h * 0.7), maxH),
   );
 
   const offset = Math.round(cascadeOffset(count) * scale);
   const anchorX = origin.x + Math.round(anchor.left * scale) + offset;
   const anchorY = origin.y + Math.round(anchor.top * scale) + offset;
-  const x = clamp(anchorX, work.x + gap, work.x + work.w - width - gap);
-  const y = clamp(anchorY, work.y + gap, work.y + work.h - height - gap);
+  const x = clamp(anchorX, area.x + gap, area.x + area.w - width - gap);
+  const y = clamp(anchorY, area.y + gap, area.y + area.h - height - gap);
 
   return { x: Math.round(x), y: Math.round(y), width, height };
 }
