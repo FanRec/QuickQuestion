@@ -126,21 +126,13 @@
   user-select: text;
 }
 
-.reader-scroll::-webkit-scrollbar {
-  width: 4px;
-}
-
-.reader-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.reader-scroll::-webkit-scrollbar-thumb {
-  background: var(--separator-strong);
-  border-radius: 999px;
-}
-
-.reader-scroll:hover::-webkit-scrollbar-thumb {
-  background: var(--text-tertiary);
+/* 滚动条跟着贴图预设走：同一色相的淡紫，悬停只加浓不换色。
+   宽度 8px 是命中区，可见条 3px，落在卡片内缘不贴圆角。 */
+.reader-scroll {
+  --scroll-w: 8px;
+  --scroll-bar: 3px;
+  --scroll-thumb: color-mix(in srgb, var(--qq-accent) 20%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--qq-accent) 46%, transparent);
 }
 
 /* 问题作正文首行：多张卡同屏时靠它区分，不做成顶栏，随内容滚走。

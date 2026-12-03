@@ -516,7 +516,7 @@ export function MainWindow() {
                   placeholder="搜索问题或回答…"
                 />
               </div>
-              <div className="sidebar-list">
+              <div className="sidebar-list qq-scroll">
                 {query.trim() ? (
                   searchHits.length === 0 ? (
                     <div className="sidebar-empty">没有匹配的问题</div>
@@ -618,7 +618,7 @@ export function MainWindow() {
                   </button>
                 </div>
               )}
-              <div className="detail-scroll" ref={scrollRef}>
+              <div className="detail-scroll qq-scroll" ref={scrollRef}>
                 {streaming && (
                   <div>
                     <div className="turn-question">{streamQuestion}</div>

@@ -1,0 +1,38 @@
+/* 全应用唯一的滚动条样式。滚动容器挂 .qq-scroll，颜色由两个局部变量给：
+     --scroll-thumb / --scroll-thumb-hover
+   阅读框按贴图预设覆盖这两个变量，滚动条就跟着卡片走，而不是在淡紫卡面上
+   插一根系统灰条。
+
+   为什么用「同色相、不同透明度」而不是「灰 → 深灰」：后者在悬停时像换了一根条，
+   就是突兀感的来源。透明边框 + background-clip 是内缩技巧——命中区保留原宽度，
+   可见的只有中间那条细线；各表面可用 --scroll-w / --scroll-bar 保留自己的粗细。 */
+
+.qq-scroll {
+  --scroll-w: 6px;
+  --scroll-bar: 3px;
+  --scroll-thumb: color-mix(in srgb, var(--text-tertiary) 28%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--text-tertiary) 58%, transparent);
+}
+
+.qq-scroll::-webkit-scrollbar {
+  width: var(--scroll-w);
+}
+
+.qq-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.qq-scroll::-webkit-scrollbar-thumb {
+  border: calc((var(--scroll-w) - var(--scroll-bar)) / 2) solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+  /* 老 WebView 没有 color-mix 时退回原来的观感，而不是让滚动条消失。 */
+  background: var(--separator-strong);
+  background: var(--scroll-thumb);
+  transition: background-color 160ms var(--ease);
+}
+
+.qq-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--text-tertiary);
+  background: var(--scroll-thumb-hover);
+}

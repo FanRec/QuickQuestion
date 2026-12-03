@@ -316,15 +316,6 @@
   filter: brightness(1.08);
 }
 
-.settings-scroll::-webkit-scrollbar {
-  width: 6px;
-}
-
-.settings-scroll::-webkit-scrollbar-thumb {
-  background: var(--separator-strong);
-  border-radius: 3px;
-}
-
 /* ── 贴图样式 ── */
 
 .preset-section-head {

@@ -147,13 +147,3 @@ kbd {
   color: var(--text-secondary);
 }
 
-.help-main::-webkit-scrollbar,
-.help-nav::-webkit-scrollbar {
-  width: 6px;
-}
-
-.help-main::-webkit-scrollbar-thumb,
-.help-nav::-webkit-scrollbar-thumb {
-  background: var(--separator-strong);
-  border-radius: 3px;
-}

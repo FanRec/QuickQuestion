@@ -310,7 +310,7 @@ export function ReaderWindow() {
         <div className="reader-sheet qq-card">
           <div className="qq-decor-top" />
           <div className="qq-decor-bottom" />
-          <div className="reader-scroll">
+          <div className="reader-scroll qq-scroll">
             {question && (
               <div className="reader-question qq-title" title={question}>
                 {question}

@@ -610,27 +610,6 @@
 
 /* 右键菜单样式在 styles/menu.css，与阅读框共用。 */
 
-/* ── 滚动条 ── */
-
-.detail-scroll::-webkit-scrollbar,
-.sidebar-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-.detail-scroll::-webkit-scrollbar-track,
-.sidebar-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.detail-scroll::-webkit-scrollbar-thumb,
-.sidebar-list::-webkit-scrollbar-thumb {
-  background: var(--separator-strong);
-  border-radius: 3px;
-}
-
-.detail-scroll:hover::-webkit-scrollbar-thumb,
-.sidebar-list:hover::-webkit-scrollbar-thumb {
-  background: var(--text-tertiary);
-}
+/* 滚动条样式统一在 styles/scrollbar.css（.qq-scroll）。 */
 
 /* Markdown 排版在 styles/markdown.css，与阅读框共用。 */

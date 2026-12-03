@@ -294,7 +294,7 @@ export function SettingsPanel() {
       </aside>
 
       <div className="settings-main">
-        <div className="settings-scroll" ref={scrollRef} onScroll={onScroll}>
+        <div className="settings-scroll qq-scroll" ref={scrollRef} onScroll={onScroll}>
           <section className="settings-group" id="set-login">
             <h3 className="settings-label">DeepSeek 登录状态</h3>
             <div className="login-check">

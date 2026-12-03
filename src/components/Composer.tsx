@@ -480,10 +480,10 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
               {error || streaming ? (
                 // 流式期间保持纯文本：每 80ms 全量重渲染 Markdown 与公式会持续抖动，
                 // 而且此时用户看的是「有没有在动」，不是排版。结束后再渲染一次。
-                <div className="composer-bubble-text">{error ?? answer}</div>
+                <div className="composer-bubble-text qq-scroll">{error ?? answer}</div>
               ) : (
                 <div
-                  className="composer-bubble-text composer-bubble-md"
+                  className="composer-bubble-text composer-bubble-md qq-scroll"
                   onClick={(e) => {
                     const href = markdownLinkHref(e);
                     // 打开失败不接管气泡正文：那会把当前回答替换成错误提示，
@@ -629,7 +629,7 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
       >
         <textarea
           ref={inputRef}
-          className="composer-input"
+          className="composer-input qq-scroll"
           rows={1}
           placeholder="问点什么…"
           value={text}

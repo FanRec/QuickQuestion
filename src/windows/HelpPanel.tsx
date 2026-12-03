@@ -41,7 +41,7 @@ export function HelpPanel() {
 
   return (
     <div className="help-panel">
-      <aside className="help-nav">
+      <aside className="help-nav qq-scroll">
         <div className="help-nav-group">使用指南</div>
         {NAV.slice(0, 6).map((item) => (
           <button
@@ -66,7 +66,7 @@ export function HelpPanel() {
         ))}
       </aside>
 
-      <div className="help-main" ref={scrollRef} onScroll={onScroll}>
+      <div className="help-main qq-scroll" ref={scrollRef} onScroll={onScroll}>
         <h2 className="help-heading">QuickQuestion 使用说明</h2>
         <p className="help-lead">
           通过浏览器驱动网页版 DeepSeek，把提问和复制答案的步骤压到最短。所有问答只保存在本机。

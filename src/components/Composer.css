@@ -53,13 +53,10 @@
   animation: composer-fade-in 0.25s ease;
 }
 
-.composer-bubble-text::-webkit-scrollbar {
-  width: 4px;
-}
-
-.composer-bubble-text::-webkit-scrollbar-thumb {
-  background: var(--history-border);
-  border-radius: 2px;
+/* 滚动条通用样式在 styles/scrollbar.css；气泡里的可见条更细。 */
+.composer-bubble-text {
+  --scroll-w: 4px;
+  --scroll-bar: 2px;
 }
 
 /* ── 回复结束后按 Markdown 渲染 ──
@@ -506,13 +503,9 @@
   outline: none;
 }
 
-.composer-input::-webkit-scrollbar {
-  width: 3px;
-}
-
-.composer-input::-webkit-scrollbar-thumb {
-  background: var(--separator-strong);
-  border-radius: 2px;
+.composer-input {
+  --scroll-w: 3px;
+  --scroll-bar: 2px;
 }
 
 .composer-input::placeholder {

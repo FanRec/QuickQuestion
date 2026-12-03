@@ -380,7 +380,7 @@ export function PanelWindow() {
 
           {copyError && <div className="panel-history-error">{copyError}</div>}
 
-          <div className="panel-history-list">
+          <div className="panel-history-list qq-scroll">
             {groups.length === 0 && (
               <div className="panel-history-empty">
                 {historyQuery.trim() ? "没有匹配的记录" : "还没有问答记录"}

@@ -267,13 +267,9 @@
   background: var(--separator);
 }
 
-.panel-history-list::-webkit-scrollbar {
-  width: 5px;
-}
-
-.panel-history-list::-webkit-scrollbar-thumb {
-  background: var(--separator-strong);
-  border-radius: 3px;
+/* 滚动条通用样式在 styles/scrollbar.css；这里只保留原本的窄宽度。 */
+.panel-history-list {
+  --scroll-w: 5px;
 }
 
 /* 悬浮球右键菜单：贴着球上方，窗口收起态会临时加高来容纳它。 */
