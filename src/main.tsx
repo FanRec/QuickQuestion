@@ -4,7 +4,14 @@ import "./styles/global.css";
 import { PanelWindow } from "./windows/PanelWindow";
 import { ComposerWindow } from "./windows/ComposerWindow";
 import { MainWindow } from "./windows/MainWindow";
-import { applyTheme, commitTheme, isThemeMode, loadTheme, syncThemeChecks, watchTheme } from "./lib/theme";
+import {
+  applyTheme,
+  commitTheme,
+  isThemeMode,
+  loadTheme,
+  syncThemeChecks,
+  watchTheme,
+} from "./lib/theme";
 import { applyTextSize, loadTextSize, watchTextSize } from "./lib/text-size";
 import { onThemeSet } from "./lib/events";
 

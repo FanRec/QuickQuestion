@@ -6,30 +6,26 @@
 // 任何一环写错（拼错变量名、漏了 calc、覆盖规则优先级不对）都不会报错，
 // 只会静默地不生效。对比度同理，改一个色值影响 35 处调用点。
 //
-// 做法与 test-extract.mjs 一致：用系统 Edge 无头跑真实 Chromium 的样式引擎，
-// 由页面自己读 getComputedStyle 后回传 JSON，Node 侧只做断言。
 // 期望值写死在本文件里，不从 CSS 反推——否则 CSS 改错了测试会跟着一起错。
 //
 // 用法：node scripts/test-appearance.mjs
 // 环境变量：EDGE_PATH 指定浏览器可执行文件
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { tmpdir } from "node:os";
+
+import { runPage, stripImports, workDir } from "./lib/headless.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const WORK = join(tmpdir(), "qq-appearance-test");
 
-/** 档位 → (期望字号, 期望 boost)。DOM 属性缺失即标准档。 */
+/** 三档档位 → DOM 属性。属性缺失即标准档。 */
 const STATES = [
-  { name: "normal", attr: null, sizes: { question: 22, body: 15, h2: 18, code: 13, table: 14 } },
-  { name: "large", attr: "large", sizes: { question: 24, body: 17, h2: 20, code: 15, table: 16 } },
-  { name: "xlarge", attr: "xlarge", sizes: { question: 26, body: 19, h2: 22, code: 17, table: 18 } },
+  { name: "normal", attr: null },
+  { name: "large", attr: "large" },
+  { name: "xlarge", attr: "xlarge" },
 ];
 
-/** 选择器 → [标准, 大, 特大] 三档期望字号，单位 px。 */
+/** 选择器 → [标准, 大, 特大] 三档期望字号（px）。 */
 const EXPECTED = {
   ".turn-question": [22, 24, 26],
   ".turn-answer": [15, 17, 19],
@@ -53,26 +49,6 @@ const EXPECTED = {
 const TEXT_TOKENS = ["--text-primary", "--text-secondary", "--text-tertiary"];
 const SURFACE_TOKENS = ["--surface", "--surface-raised", "--surface-sunken", "--history-bg"];
 const MIN_CONTRAST = 4.5;
-
-function findBrowser() {
-  const candidates = [
-    process.env.EDGE_PATH,
-    "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-    "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-    "C:/Program Files/Google/Chrome/Application/chrome.exe",
-    "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
-  ].filter(Boolean);
-  for (const p of candidates) if (existsSync(p)) return p;
-  throw new Error("找不到 Edge/Chrome，可用 EDGE_PATH 指定");
-}
-
-/** 去掉 @import：样式是内联注入的，import 路径无意义。 */
-function readCss(rel) {
-  return readFileSync(join(ROOT, rel), "utf8")
-    .split("\n")
-    .filter((line) => !line.trimStart().startsWith("@import"))
-    .join("\n");
-}
 
 const FIXTURE = `
 <div class="detail-body">
@@ -105,10 +81,6 @@ var TEXT_TOKENS = ${JSON.stringify(TEXT_TOKENS)};
 var SURFACE_TOKENS = ${JSON.stringify(SURFACE_TOKENS)};
 var STATES = ${JSON.stringify(STATES.map((s) => s.attr))};
 
-function px(el) {
-  return parseFloat(getComputedStyle(el).fontSize);
-}
-
 // WCAG 2.x 相对亮度与对比度
 function lum(rgb) {
   var c = rgb.map(function (v) {
@@ -139,12 +111,11 @@ var out = { sizes: {}, contrast: {} };
 STATES.forEach(function (attr, i) {
   if (attr) document.documentElement.setAttribute("data-text-size", attr);
   else document.documentElement.removeAttribute("data-text-size");
-  // 强制一次样式重算，确保读到的是新档位下的值
   void document.documentElement.offsetHeight;
   var row = {};
   EXPECTED_KEYS.forEach(function (sel) {
     var el = document.querySelector(sel);
-    row[sel] = el ? px(el) : null;
+    row[sel] = el ? parseFloat(getComputedStyle(el).fontSize) : null;
   });
   out.sizes[i] = row;
 });
@@ -166,14 +137,11 @@ document.body.textContent =
   "OUT:" + btoa(unescape(encodeURIComponent(JSON.stringify(out))));
 `;
 
-if (!existsSync(WORK)) mkdirSync(WORK, { recursive: true });
-const browser = findBrowser();
-
 const page = [
   "<!DOCTYPE html><html><head><meta charset='utf-8'>",
-  `<style>${readCss("src/styles/tokens.css")}</style>`,
-  `<style>${readCss("src/styles/global.css")}</style>`,
-  `<style>${readCss("src/windows/MainWindow.css")}</style>`,
+  `<style>${stripImports(readFileSync(join(ROOT, "src/styles/tokens.css"), "utf8"))}</style>`,
+  `<style>${stripImports(readFileSync(join(ROOT, "src/styles/global.css"), "utf8"))}</style>`,
+  `<style>${stripImports(readFileSync(join(ROOT, "src/windows/MainWindow.css"), "utf8"))}</style>`,
   "</head><body>",
   FIXTURE,
   "<script>",
@@ -181,72 +149,45 @@ const page = [
   "</script></body></html>",
 ].join("\n");
 
-const pagePath = join(WORK, "appearance.html");
-writeFileSync(pagePath, page, "utf8");
+const payload = runPage(page, { dir: workDir("qq-appearance-test"), name: "appearance" });
 
-const res = spawnSync(
-  browser,
-  [
-    "--headless=new",
-    "--disable-gpu",
-    "--no-first-run",
-    "--no-default-browser-check",
-    `--user-data-dir=${join(WORK, "profile")}`,
-    "--virtual-time-budget=3000",
-    "--dump-dom",
-    pathToFileURL(pagePath).href,
-  ],
-  { encoding: "utf8", timeout: 30000, maxBuffer: 8 * 1024 * 1024 },
-);
-
-const html = res.stdout || "";
-const hit = html.match(/OUT:([A-Za-z0-9+/=]+)/);
-if (!hit) {
-  console.error("浏览器没有产出结果。");
-  console.error("stdout 片段:", html.slice(0, 400));
-  console.error("stderr:", (res.stderr || "").slice(0, 400));
-  process.exit(1);
-}
-const payload = JSON.parse(Buffer.from(hit[1], "base64").toString("utf8"));
-
-let failed = 0;
 const failures = [];
+let sizeTotal = 0;
+let sizeFailed = 0;
+let contrastTotal = 0;
+let contrastFailed = 0;
 
-// ── 字号断言 ──
 for (const [sel, expected] of Object.entries(EXPECTED)) {
   STATES.forEach((state, i) => {
+    sizeTotal++;
     const actual = payload.sizes[i]?.[sel];
     if (actual === null || actual === undefined) {
-      failed++;
+      sizeFailed++;
       failures.push(`字号 ${sel} @${state.name}：DOM 中找不到该选择器`);
       return;
     }
     if (Math.abs(actual - expected[i]) > 0.01) {
-      failed++;
+      sizeFailed++;
       failures.push(`字号 ${sel} @${state.name}：期望 ${expected[i]}px，实际 ${actual}px`);
     }
   });
 }
 
-// ── 对比度断言 ──
 for (const [theme, row] of Object.entries(payload.contrast)) {
   for (const [pair, ratio] of Object.entries(row)) {
+    contrastTotal++;
     if (ratio < MIN_CONTRAST) {
-      failed++;
+      contrastFailed++;
       failures.push(`对比度 ${theme} ${pair}：${ratio.toFixed(2)}:1 < ${MIN_CONTRAST}:1`);
     }
   }
 }
 
-const sizeChecks = Object.keys(EXPECTED).length * STATES.length;
-const contrastChecks = Object.keys(payload.contrast.light).length +
-  Object.keys(payload.contrast.dark).length;
-
 if (failures.length > 0) {
   console.log(`FAIL\n${failures.map((f) => "  " + f).join("\n")}\n`);
 } else {
   console.log("字号矩阵：");
-  for (const [sel, expected] of Object.entries(EXPECTED)) {
+  for (const sel of Object.keys(EXPECTED)) {
     const actual = STATES.map((_, i) => payload.sizes[i][sel]);
     console.log(`  ${sel.padEnd(24)} ${actual.map((v) => `${v}px`).join(" → ")}`);
   }
@@ -262,7 +203,7 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `\n字号 ${sizeChecks - failures.filter((f) => f.startsWith("字号")).length}/${sizeChecks} 通过` +
-    `，对比度 ${contrastChecks - failures.filter((f) => f.startsWith("对比度")).length}/${contrastChecks} 通过`,
+  `\n字号 ${sizeTotal - sizeFailed}/${sizeTotal} 通过` +
+    `，对比度 ${contrastTotal - contrastFailed}/${contrastTotal} 通过`,
 );
-process.exit(failed > 0 ? 1 : 0);
+process.exit(failures.length > 0 ? 1 : 0);

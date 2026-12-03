@@ -89,12 +89,6 @@
   margin-bottom: 10px;
 }
 
-/* 说明紧跟字段行时（而不是跟在标题下）需要额外上边距，
-   否则会贴住上一行控件，读起来像属于那个控件的角标。 */
-.settings-field + .settings-desc {
-  margin-top: 8px;
-}
-
 .login-check {
   display: flex;
   align-items: center;

@@ -9,9 +9,9 @@ import {
   updateSettings,
   type Settings,
 } from "../lib/api";
-import { commitTheme, loadTheme, type ThemeMode } from "../lib/theme";
+import { commitTheme, isThemeMode, loadTheme, type ThemeMode } from "../lib/theme";
 import { applyTextSize, loadTextSize, type TextSize } from "../lib/text-size";
-import { emitSettingsChanged } from "../lib/events";
+import { emitSettingsChanged, onThemeSet } from "../lib/events";
 import { listPresets, loadPresetCss, openPresetsDir, type PresetInfo } from "../lib/card-presets";
 import "./SettingsPanel.css";
 
@@ -100,6 +100,27 @@ export function SettingsPanel() {
       .then(setSettings)
       .catch(() => undefined);
     void refreshPresets();
+  }, []);
+
+  // 外观也可能从别处改掉（托盘「主题」子菜单、另一个窗口写 localStorage）。
+  // 不跟着回读，设置页会继续显示旧的选中项，和眼前已经变了色的界面矛盾。
+  // 托盘这一路直接用事件载荷，不去读 localStorage：主窗口的 commitTheme 与这里的
+  // 监听是两条独立的 listen，读存储等于赌它们的回调先后顺序。
+  useEffect(() => {
+    const controller = new AbortController();
+    void onThemeSet((mode) => {
+      if (isThemeMode(mode)) setTheme(mode);
+    }, controller.signal);
+    // storage 事件本身就是「别处已写完」的通知，回读是安全的；值没变时 React 不会重渲染。
+    const onStorage = () => {
+      setTheme(loadTheme());
+      setTextSize(loadTextSize());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      controller.abort();
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   const change = <K extends keyof Settings>(key: K, value: Settings[K]) => {
@@ -356,9 +377,9 @@ export function SettingsPanel() {
                 ))}
               </div>
             </div>
-            <p className="settings-desc">
-              正文字号只影响主窗口的回复正文与输入区。悬浮球与输入条是定尺寸窗口，不随此设置缩放。
-            </p>
+            <span className="settings-hint">
+              只影响主窗口的回复正文与输入区。悬浮球与输入条是定尺寸窗口，不随此设置缩放。
+            </span>
           </section>
 
           <section className="settings-group" id="set-card">

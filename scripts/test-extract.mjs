@@ -14,11 +14,10 @@
 // 环境变量：
 //   EDGE_PATH  指定浏览器可执行文件（默认自动查找 Edge）
 
-import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { tmpdir } from "node:os";
+
+import { runPage, workDir } from "./lib/headless.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 // EXTRACT_SCRIPT 用于对照：拿另一份实现跑同一批 fixture，确认测试确实能分辨出差异。
@@ -26,26 +25,14 @@ const SCRIPT = process.env.EXTRACT_SCRIPT
   ? resolve(process.env.EXTRACT_SCRIPT)
   : join(ROOT, "src-tauri/src/cdp/read_reply.js");
 const FIXTURES = join(ROOT, "scripts/fixtures");
-const WORK = join(tmpdir(), "qq-extract-test");
+const WORK = workDir("qq-extract-test");
 const QUESTION = "请解释一下这个问题";
 
 const argv = process.argv.slice(2);
 const update = argv.includes("--update");
 const only = argv.filter((a) => !a.startsWith("--"));
 
-function findBrowser() {
-  const candidates = [
-    process.env.EDGE_PATH,
-    "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-    "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-    "C:/Program Files/Google/Chrome/Application/chrome.exe",
-    "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
-  ].filter(Boolean);
-  for (const p of candidates) if (existsSync(p)) return p;
-  throw new Error("找不到 Edge/Chrome，可用 EDGE_PATH 指定");
-}
-
-function runFixture(browser, name, fragment, source) {
+function runFixture(name, fragment, source) {
   const page = [
     "<!DOCTYPE html><html><head><meta charset='utf-8'></head><body>",
     `<div class="ds-message" id="qq-user">${QUESTION}</div>`,
@@ -62,32 +49,7 @@ function runFixture(browser, name, fragment, source) {
     "</script></body></html>",
   ].join("\n");
 
-  const pagePath = join(WORK, `${name}.html`);
-  writeFileSync(pagePath, page, "utf8");
-
-  const res = spawnSync(
-    browser,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-first-run",
-      "--no-default-browser-check",
-      `--user-data-dir=${join(WORK, "profile")}`,
-      "--virtual-time-budget=3000",
-      "--dump-dom",
-      pathToFileURL(pagePath).href,
-    ],
-    { encoding: "utf8", timeout: 30000, maxBuffer: 8 * 1024 * 1024 },
-  );
-
-  const html = res.stdout || "";
-  const hit = html.match(/OUT:([A-Za-z0-9+/=]+)/);
-  if (!hit) {
-    throw new Error(
-      `浏览器没有产出结果。\nstdout 片段: ${html.slice(0, 300)}\nstderr: ${(res.stderr || "").slice(0, 300)}`,
-    );
-  }
-  const payload = JSON.parse(Buffer.from(hit[1], "base64").toString("utf8"));
+  const payload = runPage(page, { dir: WORK, name });
   if (!payload.found) throw new Error("定位失败：脚本没找到本轮回复节点");
   // 空文本必须当失败：否则 golden 会是空文件，测试永远"通过"但实际什么都没抽到。
   if (!payload.text || !payload.text.trim()) throw new Error("抽取结果为空");
@@ -109,8 +71,6 @@ function diff(expected, actual) {
   return out.join("\n");
 }
 
-if (!existsSync(WORK)) mkdirSync(WORK, { recursive: true });
-const browser = findBrowser();
 const source = readFileSync(SCRIPT, "utf8");
 const files = readdirSync(FIXTURES)
   .filter((f) => f.endsWith(".html"))
@@ -129,7 +89,7 @@ for (const file of files) {
   const goldenPath = join(FIXTURES, `${name}.md`);
   let actual;
   try {
-    actual = runFixture(browser, name, fragment, source);
+    actual = runFixture(name, fragment, source);
   } catch (e) {
     console.log(`FAIL ${name}\n  ${e.message}`);
     failed++;
