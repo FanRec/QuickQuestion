@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { copyAsImage, copyAsRichText } from "../lib/copy";
+import { highlightToHtml } from "../lib/highlight";
+import { createMarkdown } from "../lib/markdown";
+import { markdownLinkHref } from "../lib/markdown-links";
 import {
   activeSession,
   cancelMessage,
@@ -22,6 +26,10 @@ import { hasImageFiles, savePastedImages } from "../lib/paste";
 import { showWindow } from "../lib/windows";
 import mascotFace from "../assets/mascot-face.png";
 import "./Composer.css";
+
+// 与主窗口共用同一套渲染基线，只有尺寸相关的样式不同（见 Composer.css 的 .composer-bubble-md）。
+const md = createMarkdown();
+md.set({ highlight: highlightToHtml });
 
 /** 内容高度变化时上报，宿主窗口据此调整自身尺寸。 */
 export type ComposerProps = {
@@ -381,7 +389,22 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
                   正在回答…
                 </div>
               )}
-              <div className="composer-bubble-text">{error ?? answer}</div>
+              {error || streaming ? (
+                // 流式期间保持纯文本：每 80ms 全量重渲染 Markdown 与公式会持续抖动，
+                // 而且此时用户看的是「有没有在动」，不是排版。结束后再渲染一次。
+                <div className="composer-bubble-text">{error ?? answer}</div>
+              ) : (
+                <div
+                  className="composer-bubble-text composer-bubble-md"
+                  onClick={(e) => {
+                    const href = markdownLinkHref(e);
+                    // 打开失败不接管气泡正文：那会把当前回答替换成错误提示，
+                    // 用户连复制和打开都做不了。这里只让这次点击无声失败。
+                    if (href) void openUrl(href).catch(() => undefined);
+                  }}
+                  dangerouslySetInnerHTML={{ __html: md.render(answer ?? "") }}
+                />
+              )}
             </>
           )}
           <button

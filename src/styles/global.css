@@ -41,3 +41,48 @@ input:focus-visible,
 ::selection {
   background: var(--accent-soft);
 }
+
+/* ── 代码高亮（highlight.js token）──
+   用主题变量着色，不引入第三方主题 CSS：应用是浅/深双主题，
+   单一主题的 token 色在其中一边必然对比度不足。 */
+:root {
+  --code-keyword: #8250df;
+  --code-string: #0a7d3f;
+  --code-number: #b45309;
+  --code-title: #0550ae;
+  --code-comment: #8b8794;
+  --code-variable: #b3207a;
+  --code-type: #0e7490;
+}
+:root[data-theme="dark"] {
+  --code-keyword: #c792ea;
+  --code-string: #9ece6a;
+  --code-number: #ffab70;
+  --code-title: #82aaff;
+  --code-comment: #6b7280;
+  --code-variable: #f78c6c;
+  --code-type: #89ddff;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-operator { color: var(--code-keyword); }
+.hljs-string,
+.hljs-regexp,
+.hljs-addition { color: var(--code-string); }
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet { color: var(--code-number); }
+.hljs-title,
+.hljs-built_in,
+.hljs-function { color: var(--code-title); }
+.hljs-comment,
+.hljs-quote,
+.hljs-deletion { color: var(--code-comment); font-style: italic; }
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params,
+.hljs-attr { color: var(--code-variable); }
+.hljs-type,
+.hljs-tag,
+.hljs-class .hljs-title { color: var(--code-type); }

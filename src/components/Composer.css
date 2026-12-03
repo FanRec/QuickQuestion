@@ -62,6 +62,87 @@
   border-radius: 2px;
 }
 
+/* ── 回复结束后按 Markdown 渲染 ──
+   气泡只有 ~304px 宽，字号与间距整体收紧。父级的 white-space: pre-wrap 必须关掉：
+   markdown-it 输出里元素之间带换行，pre-wrap 会把它当成空行，把整个气泡撑开。 */
+.composer-bubble-md {
+  white-space: normal;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.composer-bubble-md > :first-child { margin-top: 0; }
+.composer-bubble-md > :last-child { margin-bottom: 0; }
+.composer-bubble-md p { margin: 0 0 8px; }
+.composer-bubble-md h1,
+.composer-bubble-md h2,
+.composer-bubble-md h3,
+.composer-bubble-md h4 {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 12px 0 6px;
+}
+.composer-bubble-md ul,
+.composer-bubble-md ol { padding-left: 18px; margin: 0 0 8px; }
+.composer-bubble-md li { margin: 2px 0; }
+.composer-bubble-md li > ul,
+.composer-bubble-md li > ol { margin: 2px 0; }
+.composer-bubble-md blockquote {
+  border-left: 2px solid var(--accent);
+  margin: 8px 0;
+  padding-left: 10px;
+  color: var(--text-secondary);
+}
+.composer-bubble-md blockquote > :last-child { margin-bottom: 0; }
+.composer-bubble-md pre {
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  overflow-x: auto;
+}
+.composer-bubble-md code {
+  font-family: "SF Mono", "Cascadia Mono", Consolas, monospace;
+}
+.composer-bubble-md pre code { font-size: 11.5px; line-height: 1.6; }
+.composer-bubble-md :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--separator);
+  font-size: 11.5px;
+}
+.composer-bubble-md table {
+  /* 窄列放不下多列表格：块级化后横向滚动，而不是把气泡顶宽或压成一列。 */
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+  font-size: 11.5px;
+}
+.composer-bubble-md th,
+.composer-bubble-md td {
+  border: 1px solid var(--separator);
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.composer-bubble-md th { background: var(--surface-sunken); font-weight: 500; }
+.composer-bubble-md a { color: var(--accent); text-decoration: none; }
+.composer-bubble-md a:hover { text-decoration: underline; }
+.composer-bubble-md hr {
+  border: 0;
+  border-top: 1px solid var(--separator);
+  margin: 10px 0;
+}
+.composer-bubble-md img { max-width: 100%; border-radius: 6px; }
+.composer-bubble-md .katex { font-size: 1.02em; }
+.composer-bubble-md .katex-display {
+  margin: 8px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 .composer-bubble--error {
   background: var(--danger-soft);
   border-color: transparent;

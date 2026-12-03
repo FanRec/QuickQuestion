@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import MarkdownIt from "markdown-it";
-import { katex } from "@mdit/plugin-katex";
 import "katex/dist/katex.min.css";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { copyAsImage, copyAsRichText } from "../lib/copy";
+import { highlightToHtml } from "../lib/highlight";
+import { createMarkdown } from "../lib/markdown";
+import { markdownLinkHref } from "../lib/markdown-links";
 import {
   activeSession,
   cancelMessage,
@@ -31,7 +32,9 @@ import mascot from "../assets/mascot.png";
 import logo from "../assets/logo.png";
 import "./MainWindow.css";
 
-const md = new MarkdownIt({ html: false, linkify: true, breaks: true }).use(katex);
+const md = createMarkdown();
+// 代码高亮与贴图保持同一套（highlight.js），否则同一回答在两处观感不一致。
+md.set({ highlight: highlightToHtml });
 // 代码块自带头栏：语言名 + 复制按钮。按钮内容由事件委托读取 <code>，
 // 不把代码副本塞进 HTML 属性；这里只负责结构。
 const defaultFence = md.renderer.rules.fence!;
@@ -44,6 +47,21 @@ md.renderer.rules.fence = (tokens, idx, options, env, self) => {
     `</div>`;
   return `<div class="code-block">${head}${defaultFence(tokens, idx, options, env, self)}</div>`;
 };
+// 宽表在详情栏里会溢出：包一层容器做横向滚动，而不是让整个详情区横向滚动。
+const defaultTableOpen = md.renderer.rules.table_open;
+const defaultTableClose = md.renderer.rules.table_close;
+md.renderer.rules.table_open = (tokens, idx, options, env, self) =>
+  `<div class="table-wrap">${
+    defaultTableOpen
+      ? defaultTableOpen(tokens, idx, options, env, self)
+      : self.renderToken(tokens, idx, options)
+  }`;
+md.renderer.rules.table_close = (tokens, idx, options, env, self) =>
+  `${
+    defaultTableClose
+      ? defaultTableClose(tokens, idx, options, env, self)
+      : self.renderToken(tokens, idx, options)
+  }</div>`;
 type Panel = "list" | "settings" | "help";
 type Menu =
   | { x: number; y: number; kind: "session"; sessionId: string }
@@ -380,10 +398,8 @@ export function MainWindow() {
   // markdown 区点击：链接一律开系统浏览器——网页内的 <a> 若不拦截，
   // 会把本窗口导航到外部站点，应用 UI 直接丢失，外部页面还带着 IPC 权限运行。
   const onMarkdownClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const link = (e.target as HTMLElement).closest("a");
-    if (link) {
-      e.preventDefault();
-      const href = link.getAttribute("href") ?? "";
+    const href = markdownLinkHref(e);
+    if (href !== null) {
       void openUrl(href).catch((err) =>
         setNotice({ text: `打开链接失败：${errText(err)}`, kind: "error" }),
       );

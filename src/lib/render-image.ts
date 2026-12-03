@@ -1,8 +1,7 @@
-import MarkdownIt from "markdown-it";
-import { katex } from "@mdit/plugin-katex";
 import hljs from "highlight.js/lib/common";
 import { BASE_CARD_CSS, type CardTheme } from "./card-css";
 import { KATEX_CSS_INLINE } from "./inline-assets";
+import { createMarkdown } from "./markdown";
 
 function escapeText(s: string): string {
   return s
@@ -12,7 +11,8 @@ function escapeText(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-const md = new MarkdownIt({ html: false, linkify: true, breaks: true }).use(katex, { output: "html" });
+// 贴图导出给外部看图工具，同样只要 KaTeX 可视层；标题/代码块由下面的 rules 改写。
+const md = createMarkdown({ katexOutput: "html" });
 
 type CardEnv = { sectionNo: number };
 
