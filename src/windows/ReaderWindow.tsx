@@ -262,10 +262,14 @@ export function ReaderWindow() {
         onPointerLeave={onPointerLeave}
         onContextMenu={openMenu}
       >
-        <div className="reader-sheet">
+        {/* 类名与贴图共用：.qq-frame / .qq-card / .qq-title / .qq-decor-*，
+            预设里针对这些类的规则在这里同样生效。 */}
+        <div className="reader-sheet qq-card">
+          <div className="qq-decor-top" />
+          <div className="qq-decor-bottom" />
           <div className="reader-scroll">
             {exchange && (
-              <div className="reader-question" title={questionLabel(exchange)}>
+              <div className="reader-question qq-title" title={questionLabel(exchange)}>
                 {questionLabel(exchange)}
               </div>
             )}

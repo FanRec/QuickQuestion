@@ -62,6 +62,8 @@ card-presets/
 
 除变量外也可以写普通 CSS 规则，例如 `display:none` 隐藏装饰、改字号、改圆角。**不要改骨架结构**（`.qq-frame`、`.qq-card`、`.qq-content` 及三个装饰容器），也不要引用外部资源。
 
+`.qq-frame` / `.qq-card` / `.qq-title` / `.qq-decor-top` / `.qq-decor-bottom` 这几个类阅读框也在用，所以针对它们的规则会同时作用到两处（`plain` 就是这么一次关掉两边的装饰与标题竖条的）。**跨面只承诺变量**：改内边距、字号这类版式值请走 `--qq-*`，直接给 `.qq-card` 写 `padding` 只会在贴图上正确，阅读框有自己的滚动容器内边距。
+
 ## 资源文件
 
 放进目录的同名文件会自动转成 data URI 并注入对应变量，无需在 CSS 里写 `url()`：

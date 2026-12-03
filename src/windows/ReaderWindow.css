@@ -1,9 +1,15 @@
 /* 阅读框：一张活的贴图卡片。
-   结构与贴图同构——外层 frame、内层 sheet（对应 card-css 的 .qq-frame / .qq-card）。
-   颜色、渐变、圆角全部取自 --qq-*（card-tokens 的变量层，预设可覆盖），
-   所以换主题、换贴图样式，阅读框跟着换。
-   版式是本窗口自己的：字号跟 --fs-read-*、行宽上限 46em、内边距随宽度收放，
-   因为卡片是 800px 海报（正文 20px、上下留 150px 给吉祥物），窗口不是。 */
+   DOM 与贴图同构，类名也复用：.qq-frame（外框）/ .qq-card（内卡）/ .qq-title（问题行）/
+   .qq-decor-top, .qq-decor-bottom（装饰层）。预设里针对这几个类的规则对阅读框同样生效，
+   例如 plain 的「藏装饰、去标题竖条」不用在阅读框这边再写一遍。
+   颜色、渐变、圆角、内边距全部取自 --qq-*（card-tokens 的变量层），没有一个色值写在这里。
+
+   与贴图不同只有两件事，都是必需的：
+   1. 尺度：卡片是 800px 海报（正文 20px、圆角 42/30、内边距 20/46/48），
+      窗口默认 560 宽且要跟着「正文字号」走，所以所有长度乘同一个 --rd-scale；
+   2. 内容盒：贴图底部留 150px 给吉祥物，窗口里内容要滚到底，吉祥物也就在阅读面上省掉。
+   代码块的渲染也不同（阅读面带头栏与复制按钮，贴图是行号），这是 markdown 起点的差异，
+   不是样式的差异。 */
 
 .reader-root {
   width: 100%;
@@ -11,16 +17,18 @@
   background: transparent;
 }
 
-/* 外框：贴图卡片的淡紫渐变边框带。42px 是 800px 海报上的取値，
-   按 0.62 折到窗口尺度并封顶 26px——再大就不像卡片，像胶囊。 */
+/* 外框：贴图卡片那条淡紫渐变边框带。带宽与圆角都从卡片的 token 折出来，
+   预设把 --qq-frame-pad 改成 16px（plain）时这里自动跟着变薄。 */
 .reader-card {
+  /* 海报 800px → 窗口尺度的等比折减。全文件只有这一个比例，别再写第二个数字。 */
+  --rd-scale: 0.62;
   position: relative;
   width: 100%;
   height: 100%;
-  padding: clamp(8px, 1.9vw, 13px);
+  padding: calc(var(--qq-frame-pad) * var(--rd-scale));
   box-sizing: border-box;
-  border-radius: min(calc(var(--qq-frame-radius, 42px) * 0.62), 26px);
-  background: var(--qq-frame-bg, #ece5ff);
+  border-radius: calc(var(--qq-frame-radius) * var(--rd-scale));
+  background: var(--qq-frame-bg);
   /* 从右下角长出来：那一角正好落在气泡的放大按钮上。 */
   transform-origin: right bottom;
   /* 内容未就绪前整卡透明：窗口可以先显示、先定位，但不会闪一张空白卡。 */
@@ -39,15 +47,15 @@
   }
 }
 
-/* 内层：近白卡片。无外阴影——窗口正好铺满卡片，阴影会被裁掉，
+/* 内层：近白卡片，对应贴图的 .qq-card。无外阴影——窗口正好铺满卡片，阴影会被裁掉，
    边界交给 1px 描边（卡片那边是描边 + 46px 投影一起撑住的）。 */
 .reader-sheet {
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: min(calc(var(--qq-card-radius, 30px) * 0.68), 21px);
-  background: var(--qq-card-bg, #ffffff);
-  border: 1px solid var(--qq-border, rgba(124, 92, 232, 0.15));
+  border-radius: calc(var(--qq-card-radius) * var(--rd-scale));
+  background: var(--qq-card-bg);
+  border: 1px solid var(--qq-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   overflow: hidden;
   color: var(--text-primary);
@@ -56,11 +64,39 @@
      因此自动跟着预设走，样式表里不用为阅读框写分支。
      正文用卡片的 body 色（#494062 在 #f9f6ff 上 8.97:1）；
      卡片的 muted(#8d859c) 在 13px 只有 3.1:1，不回退到它，次级色留在应用里已过 AA 的值。 */
-  --text-primary: var(--qq-body, #494062);
-  --accent: var(--qq-accent, #7c5ce8);
-  --surface-sunken: var(--qq-code-bg, #f4f1ff);
-  --separator: var(--qq-table-line, rgba(124, 92, 232, 0.16));
-  --separator-strong: var(--qq-border, rgba(124, 92, 232, 0.2));
+  --text-primary: var(--qq-body);
+  --accent: var(--qq-accent);
+  --surface-sunken: var(--qq-code-bg);
+  --separator: var(--qq-table-line);
+  --separator-strong: var(--qq-border);
+}
+
+/* 装饰层：位置与图片都跟贴图同源（--qq-decor-*-image 由变量层给）。
+   卡片那边是 290×150、right 8px、top 26px 的固定框；窗口宽度不定，所以改按百分比定位，
+   造型比例仍取 290/150。plain 预设用 `.qq-decor-top,.qq-decor-bottom{display:none}` 关掉，
+   这里不重复写。 */
+.reader-card .qq-decor-top {
+  position: absolute;
+  right: 5%;
+  top: 3%;
+  width: 40%;
+  aspect-ratio: 290 / 150;
+  background-image: var(--qq-decor-top-image);
+  background-repeat: no-repeat;
+  background-size: contain;
+  pointer-events: none;
+}
+
+.reader-card .qq-decor-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22%;
+  background-image: var(--qq-decor-bottom-image);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  pointer-events: none;
 }
 
 :root[data-theme="dark"] .reader-sheet {
@@ -68,10 +104,16 @@
 }
 
 .reader-scroll {
+  /* 压在装饰层之上（贴图里 .qq-content 也是 z-index:1）。 */
+  position: relative;
+  z-index: 1;
   height: 100%;
   /* 右侧留 10px：滚动条落在卡片内缘，不贴在圆角上。 */
   margin-right: 10px;
-  padding: 22px 14px 22px 24px;
+  /* 上、左右按卡片的 --qq-card-pad-* 折；底部不折——卡片那 150px 是给吉祥物留的，
+     窗口里没有吉祥物，内容要能滚到底。 */
+  padding: calc(var(--qq-card-pad-top) * var(--rd-scale)) 14px 22px
+    calc(var(--qq-card-pad-x) * var(--rd-scale));
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -96,7 +138,8 @@
 }
 
 /* 问题作正文首行：多张卡同屏时靠它区分，不做成顶栏，随内容滚走。
-   左侧竖条与贴图卡片的标题同一造型（连颜色都取 --qq-badge），只是缩到正文尺度。 */
+   与贴图的 .qq-title 是同一个类（竖条、颜色、plain 的「去竖条」都共用规则），
+   只是字号跟正文档、超长截断——海报上标题能折三行，窗口里只有一行的高度。 */
 .reader-question {
   position: relative;
   margin: 0 0 16px;
@@ -104,7 +147,7 @@
   font-size: var(--fs-read-text);
   font-weight: 600;
   line-height: 1.5;
-  color: var(--qq-title, #43356f);
+  color: var(--qq-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -116,7 +159,8 @@
   left: 0;
   top: 2px;
   bottom: 2px;
-  width: 3px;
+  /* 宽度按标题字号等比：贴图是 40px 标题配 9px 竖条。 */
+  width: calc(var(--fs-read-text) * 0.22);
   border-radius: 3px;
   background: var(--qq-badge, var(--accent));
 }
