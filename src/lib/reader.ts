@@ -25,7 +25,7 @@ const EDGE_GAP = 8;
 const CASCADE = 24;
 const CREATE_TIMEOUT = 4000;
 
-export type ReaderAnchor = { left: number; top: number };
+export type ReaderAnchor = { x: number; y: number };
 
 export type OpenReaderResult =
   | { ok: true }
@@ -71,7 +71,7 @@ function waitCreated(win: WebviewWindow): Promise<boolean> {
 type Bounds = { x: number; y: number; width: number; height: number };
 
 /**
- * 以气泡左上角为锚点，把阅读框摆到工作区内。
+ * 以触发按钮的右下角为阅读框的右下角，把窗口摆到工作区内。
  * 锚点来自当前窗口的物理位置 + 元素相对窗口的 CSS 像素，统一乘缩放系数。
  */
 async function computeBounds(anchor: ReaderAnchor, count: number): Promise<Bounds> {
@@ -95,18 +95,19 @@ async function computeBounds(anchor: ReaderAnchor, count: number): Promise<Bound
     Math.min(Math.round(HEIGHT * scale), Math.round(area.h * 0.7), maxH),
   );
 
+  // 同锚点再开一张：角点向左上让 24px，避免与上一张完全重叠。
   const offset = Math.round(cascadeOffset(count) * scale);
-  const anchorX = origin.x + Math.round(anchor.left * scale) + offset;
-  const anchorY = origin.y + Math.round(anchor.top * scale) + offset;
-  const x = clamp(anchorX, area.x + gap, area.x + area.w - width - gap);
-  const y = clamp(anchorY, area.y + gap, area.y + area.h - height - gap);
+  const cornerX = origin.x + Math.round(anchor.x * scale) - offset;
+  const cornerY = origin.y + Math.round(anchor.y * scale) - offset;
+  const x = clamp(cornerX - width, area.x + gap, area.x + area.w - width - gap);
+  const y = clamp(cornerY - height, area.y + gap, area.y + area.h - height - gap);
 
   return { x: Math.round(x), y: Math.round(y), width, height };
 }
 
 /**
  * 打开一条问答的阅读框。同一条已在屏上则置顶，不再开第二张。
- * `anchor` 传元素相对当前窗口的矩形（getBoundingClientRect 的前两项）。
+ * `anchor` 传触发按钮的右下角，相对当前窗口的 CSS 像素。
  */
 export async function openReader(
   id: string,

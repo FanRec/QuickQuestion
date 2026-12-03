@@ -40,7 +40,7 @@ const CHECK_PATH = "M5 13l4 4L19 7";
 function BubbleAction(props: {
   label: string;
   title: string;
-  onClick: () => void;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
   failed?: boolean;
   done?: boolean;
   children: ReactNode;
@@ -113,8 +113,6 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // 内容根节点：用它实测高度上报给宿主窗口。
   const bodyRef = useRef<HTMLDivElement>(null);
-  // 放大时用气泡的实际矩形作锚点，阅读框从它左上角长出来。
-  const bubbleRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
   const hintTimer = useRef<number | undefined>(undefined);
   // 防连点：两条并发创建会撞同一个窗口 label。用 ref 而不是 state——
@@ -396,12 +394,13 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
   };
 
   // 放大：内容搬进独立阅读框，气泡随之收起；输入框与草稿不动。
-  const openReaderHere = async () => {
-    if (!exchangeId || !bubbleRef.current || readerOpening.current) return;
-    const rect = bubbleRef.current.getBoundingClientRect();
+  // 锚点取按钮自己的右下角，阅读框的右下角就落在按钮上——从按钮那一角长出来。
+  const openReaderHere = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!exchangeId || readerOpening.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
     readerOpening.current = true;
     try {
-      const result = await openReader(exchangeId, { left: rect.left, top: rect.top });
+      const result = await openReader(exchangeId, { x: rect.right, y: rect.bottom });
       if (!result.ok) {
         flashReaderHint(
           result.reason === "limit"
@@ -442,7 +441,6 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
     <div className="composer-body" ref={bodyRef}>
       {bubbleShown && (
         <div
-          ref={bubbleRef}
           className={`composer-bubble${error ? " composer-bubble--error" : ""}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -535,7 +533,7 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
                 <BubbleAction
                   label="放大阅读"
                   title="放大阅读（独立窗口，可拖动缩放）"
-                  onClick={() => void openReaderHere()}
+                  onClick={openReaderHere}
                 >
                   <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                 </BubbleAction>

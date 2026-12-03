@@ -6,7 +6,7 @@ import { IconButton } from "../components/IconButton";
 import { Composer } from "../components/Composer";
 import { deleteExchange, errText, isSending, listExchanges, setPanelVisible } from "../lib/api";
 import { clampMenuToViewport } from "../lib/menu";
-import { openReader, READER_MAX } from "../lib/reader";
+import { openReader, READER_MAX, type ReaderAnchor } from "../lib/reader";
 import {
   emitRefresh,
   emitSelect,
@@ -65,8 +65,8 @@ export function PanelWindow() {
     id: string;
     x: number;
     y: number;
-    /** 「更多」按钮的位置：阅读框从这里长出来，不另算锚点。 */
-    anchor: { left: number; top: number };
+    /** 「更多」按钮的右下角：阅读框的右下角落在这里，不另算锚点。 */
+    anchor: ReaderAnchor;
   } | null>(null);
   // 悬浮球右键菜单：只在球行上唤出，窗口需要临时加高才放得下。
   const [orbMenuOpen, setOrbMenuOpen] = useState(false);
@@ -261,10 +261,7 @@ export function PanelWindow() {
   };
 
   // 从历史直接开一张阅读框：多实例下，旧回答不必重新提问才能放大。
-  const openReaderFromHistory = async (target: {
-    id: string;
-    anchor: { left: number; top: number };
-  }) => {
+  const openReaderFromHistory = async (target: { id: string; anchor: ReaderAnchor }) => {
     setHistoryMenu(null);
     const result = await openReader(target.id, target.anchor);
     if (!result.ok) {
@@ -445,7 +442,8 @@ export function PanelWindow() {
                                   id: item.id,
                                   x: rect.left,
                                   y: rect.bottom + 4,
-                                  anchor: { left: rect.left, top: rect.top },
+                                  // 阅读框的右下角落在「更多」按钮的右下角。
+                                  anchor: { x: rect.right, y: rect.bottom },
                                 },
                           );
                         }}
