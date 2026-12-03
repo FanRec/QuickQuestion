@@ -164,7 +164,31 @@ Markdown 渲染的四个出口（主窗口、气泡、剪贴板、贴图）共�
 
 预设来源两条，返回同一种 CSS 片段：内置的 `classic`/`plain` 在前端常量里（只有 id/label 的轻量元数据在 `card-preset-meta.ts`，重样式模块按需 import，避免内联资产进入主 bundle）；用户预设放在 `%LOCALAPPDATA%/QuickQuestion/card-presets/<id>/`，由 `card_presets.rs` 读取 `tokens.css` 并把约定资源文件转成 data URI 后返回。设置只存预设 id，不存 CSS——用户改文件后刷新即可生效，不产生第二份真相。预览卡片与真实贴图调用同一个 `markdownToPng`，所见即所得；预设加载失败显式报错，不静默回退。完整契约见 [CARD_PRESETS.md](CARD_PRESETS.md)。
 
-## 7. 失败路径
+## 7. 运行期外观偏好
+
+主题（明/暗/跟随系统）与阅读区字号档位都不是配置项，而是 localStorage 里的两份独立状态
+（`qq-theme`、`qq-text-size`），由 `lib/theme.ts` 与 `lib/text-size.ts` 各自 load/apply/watch。
+放进 `config.json` 会引入一次异步读取，首帧必然先闪错误配色；localStorage 是同步的，
+`main.tsx` 在 render 之前就能把 DOM 属性写完。三个窗口同源共享，跨窗口同步靠 `storage` 事件。
+
+| 偏好 | DOM 投影 | 消费范围 |
+|---|---|---|
+| `ThemeMode` | `:root[data-theme]` | 全部窗口，切换 25 个颜色令牌 + 7 个代码高亮令牌 |
+| `TextSize` | `:root[data-text-size]` | 仅主窗口阅读区；改一个 `--fs-boost`（0/2/4px），9 个 `--fs-read-*` 令牌由 `calc()` 派生 |
+
+字号刻意不用 `setZoom`、也不做根字号 + rem 全量改造：前者连 padding 与圆角一起放大，
+后者会把侧栏的像素布局一起带偏。悬浮球（132×56）与输入条（320×60）是定尺寸窗口，
+放大字号必然溢出，因此**不消费** `--fs-read-*`——这条边界写在 `tokens.css` 的注释里。
+
+托盘「主题」子菜单是唯一需要后端参与的入口，但仍遵守单一写入方：
+后端只 `emit("qq://theme-set")` 广播意图，前端 `commitTheme()` 负责上色、持久化，
+再经 `sync_theme` 回报勾选态。后端因此不缓存主题，勾选态纯粹是镜像。
+
+回归见 `scripts/test-appearance.mjs`：用无头 Edge 读 `getComputedStyle`，
+断言 16 个选择器 × 3 档的字号，以及文字令牌在四种表面上均满足 WCAG AA 4.5:1。
+这两类错误都不会在运行时暴露（变量名写错只会静默失效），必须由测试兜住。
+
+## 8. 失败路径
 
 | 情形 | 检测 | 行为 |
 |---|---|---|
