@@ -34,6 +34,8 @@ const EXPECTED = {
   ".markdown table": [14, 16, 18],
   ".markdown .code-lang": [11, 13, 15],
   ".markdown .code-copy": [12, 14, 16],
+  ".reader-question": [13, 15, 17],
+  ".reader-body": [15, 17, 19],
   ".detail-notice": [13, 15, 17],
   ".detail-notice.is-ok": [12, 14, 16],
   ".detail-notice-action": [12, 14, 16],
@@ -72,6 +74,8 @@ const FIXTURE = `
   <div class="detail-context">上轮上下文</div>
   <button class="detail-copy">复制</button>
   <textarea class="main-input"></textarea>
+  <div class="reader-question">阅读框里的问题</div>
+  <div class="reader-body markdown"><p>阅读框正文</p></div>
 </div>
 `;
 
@@ -141,7 +145,9 @@ const page = [
   "<!DOCTYPE html><html><head><meta charset='utf-8'>",
   `<style>${stripImports(readFileSync(join(ROOT, "src/styles/tokens.css"), "utf8"))}</style>`,
   `<style>${stripImports(readFileSync(join(ROOT, "src/styles/global.css"), "utf8"))}</style>`,
+  `<style>${stripImports(readFileSync(join(ROOT, "src/styles/markdown.css"), "utf8"))}</style>`,
   `<style>${stripImports(readFileSync(join(ROOT, "src/windows/MainWindow.css"), "utf8"))}</style>`,
+  `<style>${stripImports(readFileSync(join(ROOT, "src/windows/ReaderWindow.css"), "utf8"))}</style>`,
   "</head><body>",
   FIXTURE,
   "<script>",
