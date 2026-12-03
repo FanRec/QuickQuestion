@@ -269,28 +269,21 @@ async fn send_inner(
     let settings = state.config.load();
 
     // 会话决策：用户明确接续时先取目标会话；未绑定的历史会话在下面按需补绑。
-    let existing = if new_session {
+    // 补绑必须发生在创建之前：新建会话天生没有绑定，若先建再判"仍未绑定"，
+    // 刚建好的会话就会被判成不可接续、再建第二个，第一个则成了永不使用的空会话。
+    let mut existing = if new_session {
         None
     } else {
         state.store.find_session(&session_id)?
     };
-    // Some(会话id) 表示本轮新建了会话；发送失败要回滚，避免留下空会话。
-    let mut new_session_id: Option<String> = None;
-    let mut chosen = if let Some(s) = existing {
-        s
-    } else {
-        let s = state.store.create_session("新会话")?;
-        new_session_id = Some(s.id.clone());
-        s
-    };
     // 未绑定的本地会话在用户明确要接续、且网页已停在目标 chat 时按需补绑。
     // 此刻发送权在手、URL 已由上一次交互切稳，不存在后台定时补绑与新一轮的竞争。
-    if chosen.deepseek_chat_id.is_empty() && !new_session {
+    if let Some(s) = existing.as_mut().filter(|s| s.deepseek_chat_id.is_empty()) {
         if let Ok(url_chat) = cdp.current_chat_id().await {
             if !url_chat.is_empty() {
                 match state.store.find_by_chat_id(&url_chat) {
-                    Ok(None) => match state.store.bind_chat_id(&chosen.id, &url_chat) {
-                        Ok(true) => chosen.deepseek_chat_id = url_chat,
+                    Ok(None) => match state.store.bind_chat_id(&s.id, &url_chat) {
+                        Ok(true) => s.deepseek_chat_id = url_chat,
                         Ok(false) => {}
                         Err(e) => eprintln!("按需补绑会话失败：{e}"),
                     },
@@ -301,12 +294,16 @@ async fn send_inner(
             }
         }
     }
-    // 仍未绑定则按原语义另起会话；该会话的历史保留，不与其混淆。
-    if chosen.deepseek_chat_id.is_empty() {
-        let s = state.store.create_session("新会话")?;
-        new_session_id = Some(s.id.clone());
-        chosen = s;
-    }
+    // 只有已绑定网页会话的历史会话才能接续，其余一律新建；整个流程只在此处创建一次。
+    // Some(会话id) 表示本轮新建了会话；发送失败要回滚，避免留下空会话。
+    let (chosen, new_session_id) = match existing.filter(|s| !s.deepseek_chat_id.is_empty()) {
+        Some(s) => (s, None),
+        None => {
+            let s = state.store.create_session("新会话")?;
+            let id = s.id.clone();
+            (s, Some(id))
+        }
+    };
 
     let id = Uuid::new_v4().to_string();
     let exchange_id = id.clone();
