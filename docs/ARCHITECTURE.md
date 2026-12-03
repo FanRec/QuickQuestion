@@ -83,8 +83,9 @@ struct Exchange {
       1. try_begin_send 抢占发送权（一个问答周期内拒绝第二次提交）
       2. ensure_cdp：浏览器没起就起（离屏窗口 + 专用 profile），
          CDP 连接死了就重连；随后 reset_cancel，使准备期内的打断都能生效
-      3. 会话决策：
-         - newSession=true 或原会话无绑定 → 本地新建会话
+      3. 会话决策（补绑先于创建，整个流程只会创建一个会话）：
+         - 先尝试为未绑定的历史会话补绑 chat_id（机制见下文「按需补绑」）
+         - newSession=true 或补绑后仍无绑定 → 本地新建会话
          - 有绑定 → 仅当网页不在目标 chat 时才导航，已在则跳过重载
       4. cdp::send：
          a. apply_modes 同步「深度思考/智能搜索」开关（导航后 DOM 重建，必须后置）
