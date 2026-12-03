@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "gen:inline-assets": "node scripts/gen-inline-assets.mjs",
-    "gen:icon": "node scripts/gen-icon.mjs"
+    "gen:icon": "node scripts/gen-icon.mjs",
+    "test:extract": "node scripts/test-extract.mjs",
+    "test:appearance": "node scripts/test-appearance.mjs",
+    "test": "node scripts/test-extract.mjs && node scripts/test-appearance.mjs"
   },
   "dependencies": {
     "@mdit/plugin-katex": "^1.2.0",

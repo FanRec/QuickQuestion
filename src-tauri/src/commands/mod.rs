@@ -21,6 +21,13 @@ pub fn set_panel_visible(app: AppHandle, visible: bool) {
     crate::tray::set_panel_visible(&app, visible);
 }
 
+/// 托盘「主题」勾选态同步。前端上色并持久化之后回报，后端只镜像；
+/// 主题的事实源始终是前端 localStorage，这里不做任何推断。
+#[tauri::command]
+pub fn sync_theme(app: AppHandle, mode: String) {
+    crate::tray::set_theme_checks(&app, &mode);
+}
+
 #[cfg(target_os = "linux")]
 const RESIZE_WAIT_TIMEOUT: Duration = Duration::from_millis(200);
 

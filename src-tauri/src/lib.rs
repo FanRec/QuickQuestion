@@ -211,6 +211,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::set_panel_visible,
+            commands::sync_theme,
             commands::set_window_bounds,
             commands::browser_status,
             commands::send_message,

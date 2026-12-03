@@ -380,7 +380,7 @@
   height: 28px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: var(--fs-read-action);
   color: var(--text-secondary);
   background: var(--surface);
   border: 1px solid var(--separator);
@@ -405,12 +405,12 @@
 
 .detail-empty {
   margin: auto;
-  font-size: 13.5px;
+  font-size: var(--fs-read-dense);
   color: var(--text-tertiary);
 }
 
 .turn-context {
-  font-size: 11.5px;
+  font-size: var(--fs-read-micro);
   color: var(--text-tertiary);
   margin-bottom: 12px;
 }
@@ -420,7 +420,7 @@
 }
 
 .turn-question {
-  font-size: 22px;
+  font-size: var(--fs-read-title);
   font-weight: 600;
   line-height: 1.45;
   letter-spacing: -0.01em;
@@ -431,7 +431,7 @@
 }
 
 .turn-answer {
-  font-size: 15px;
+  font-size: var(--fs-read-body);
   line-height: 1.8;
   color: var(--text-primary);
   max-width: 46em;
@@ -447,7 +447,7 @@
 .stream-status {
   display: block;
   margin-bottom: 6px;
-  font-size: 12.5px;
+  font-size: var(--fs-read-meta);
   font-weight: 600;
   color: var(--accent);
 }
@@ -456,7 +456,7 @@
   margin-top: 16px;
   padding: 10px 14px;
   border-radius: var(--radius-sm);
-  font-size: 13px;
+  font-size: var(--fs-read-text);
   line-height: 1.5;
   user-select: text;
   display: flex;
@@ -472,7 +472,7 @@
   border-radius: var(--radius-sm);
   color: inherit;
   background: transparent;
-  font: 400 12px/1.4 var(--font-sans);
+  font: 400 var(--fs-read-action)/1.4 var(--font-sans);
   cursor: pointer;
 }
 .detail-notice-action:hover { background: var(--surface-hover); }
@@ -485,7 +485,7 @@
 .detail-notice.is-ok {
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-read-action);
   padding: 4px 0;
 }
 
@@ -494,7 +494,7 @@
 .detail-context {
   flex: none;
   padding: 0 32px 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-read-micro);
   color: var(--text-tertiary);
 }
 
@@ -529,15 +529,17 @@
 .main-input {
   flex: 1;
   min-width: 0;
-  height: 24px;
+  /* 行高与基础高度同步跟随字号：只放大字号会让 19px 的字挤在 24px 行盒里。
+     高度最终由 MainWindow.tsx 按 scrollHeight 重算，这里只决定首帧。 */
+  height: calc(24px + var(--fs-boost));
   max-height: 160px;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 14px;
-  line-height: 24px;
+  font-size: var(--fs-read-dense);
+  line-height: calc(24px + var(--fs-boost));
   resize: none;
   overflow-y: auto;
   outline: none;
@@ -679,7 +681,7 @@
 .markdown h1,
 .markdown h2,
 .markdown h3 {
-  font-size: 18px;
+  font-size: var(--fs-read-heading);
   font-weight: 600;
   line-height: 1.4;
   margin: 24px 0 10px;
@@ -718,11 +720,11 @@
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
 .markdown .code-lang {
-  font: 400 var(--text-xs)/1.6 var(--font-mono);
+  font: 400 var(--fs-read-tiny)/1.6 var(--font-mono);
   color: var(--text-tertiary);
 }
 .markdown .code-copy {
-  font: 400 12px/1.4 var(--font-sans);
+  font: 400 var(--fs-read-action)/1.4 var(--font-sans);
   height: 24px;
   padding: 0 10px;
   color: var(--text-secondary);
@@ -759,7 +761,7 @@
 
 .markdown code {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--fs-read-text);
 }
 
 .markdown :not(pre) > code {
@@ -798,7 +800,7 @@
 .markdown table {
   border-collapse: collapse;
   margin: 14px 0;
-  font-size: 14px;
+  font-size: var(--fs-read-dense);
 }
 
 /* 横向滚动行为由 global.css 的 .table-wrap 统一，这里只管详情栏的间距。 */

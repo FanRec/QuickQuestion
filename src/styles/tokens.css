@@ -23,7 +23,10 @@
   /* 中性：带紫调的暖灰，避免和品牌紫打架 */
   --text-primary: #211d2e;
   --text-secondary: #6e697f;
-  --text-tertiary: #9c97ac;
+  /* 原 #9c97ac 在白底只有 2.82:1，低于 AA 对正文的 4.5:1，11px 处实际读不清。
+     #736f7d 在最浅的 --history-bg 上也有 4.56:1（白底 4.88:1）；
+     三级层次改由字号与字重承担，不再靠继续压低对比度。 */
+  --text-tertiary: #736f7d;
   --separator: #e9e6f2;
   --separator-strong: #d9d5e6;
 
@@ -54,9 +57,21 @@
   --shadow-2: 0 4px 14px rgba(46, 34, 92, 0.09);
   --shadow-3: 0 10px 28px rgba(46, 34, 92, 0.14);
 
-  /* 字号 */
-  --text-xs: 11px;
-  --text-base: 13px;
+  /* ── 阅读区字号 ──
+     只有主窗口的回复正文与输入区消费这些令牌。悬浮球(132×56)与输入条(320×60)
+     是定尺寸窗口，放大字号必然溢出，因此刻意不引用。
+     --fs-boost 由「设置 → 外观 → 正文字号」写 data-text-size 驱动；
+     用加法步进而非比例缩放，是为了保持整数 px（13×1.13 这类小数在 100% 缩放下会发虚）。 */
+  --fs-boost: 0px;
+  --fs-read-title: calc(22px + var(--fs-boost)); /* 本轮提问 */
+  --fs-read-heading: calc(18px + var(--fs-boost)); /* 回复内 h1-h3 */
+  --fs-read-body: calc(15px + var(--fs-boost)); /* 回复正文 */
+  --fs-read-dense: calc(14px + var(--fs-boost)); /* 表格 / 输入框 / 空态 */
+  --fs-read-text: calc(13px + var(--fs-boost)); /* 行内代码 / 通知正文 */
+  --fs-read-meta: calc(12.5px + var(--fs-boost)); /* 状态提示 */
+  --fs-read-action: calc(12px + var(--fs-boost)); /* 复制等动作按钮 */
+  --fs-read-micro: calc(11.5px + var(--fs-boost)); /* 上下文摘要 */
+  --fs-read-tiny: calc(11px + var(--fs-boost)); /* 代码语言标签 */
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur: 160ms;
@@ -77,7 +92,8 @@
 
   --text-primary: #f2f1f7;
   --text-secondary: #a5a1b3;
-  --text-tertiary: #75717f;
+  /* 原 #75717f 在 #1a1922 上 3.66:1，仅够大字号。#8b879a 为 5.02:1。 */
+  --text-tertiary: #8b879a;
   --separator: #2e2c38;
   --separator-strong: #403d4d;
 
@@ -99,4 +115,14 @@
   --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.5);
 
   color-scheme: dark;
+}
+
+/* 档位只改步进，不动任何布局尺寸：行高全部是无单位倍数，会随字号自动跟随。
+   默认档不写属性也是标准档，属性缺失与 "normal" 等价。 */
+:root[data-text-size="large"] {
+  --fs-boost: 2px;
+}
+
+:root[data-text-size="xlarge"] {
+  --fs-boost: 4px;
 }

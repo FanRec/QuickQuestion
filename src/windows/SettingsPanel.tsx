@@ -9,7 +9,8 @@ import {
   updateSettings,
   type Settings,
 } from "../lib/api";
-import { applyTheme, loadTheme, type ThemeMode } from "../lib/theme";
+import { commitTheme, loadTheme, type ThemeMode } from "../lib/theme";
+import { applyTextSize, loadTextSize, type TextSize } from "../lib/text-size";
 import { emitSettingsChanged } from "../lib/events";
 import { listPresets, loadPresetCss, openPresetsDir, type PresetInfo } from "../lib/card-presets";
 import "./SettingsPanel.css";
@@ -76,6 +77,7 @@ export function SettingsPanel() {
     cardPreset: "classic",
   });
   const [theme, setTheme] = useState<ThemeMode>(loadTheme());
+  const [textSize, setTextSize] = useState<TextSize>(loadTextSize());
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loginInfo, setLoginInfo] = useState<LoginInfo>({ text: "未检测", kind: "info" });
@@ -209,7 +211,12 @@ export function SettingsPanel() {
 
   const chooseTheme = (mode: ThemeMode) => {
     setTheme(mode);
-    applyTheme(mode);
+    commitTheme(mode);
+  };
+
+  const chooseTextSize = (size: TextSize) => {
+    setTextSize(size);
+    applyTextSize(size);
   };
 
   // 左栏导航定位 + 滚动联动：右栏滚到哪一节，导航高亮跟到哪一节。
@@ -313,18 +320,45 @@ export function SettingsPanel() {
 
           <section className="settings-group" id="set-appearance">
             <h3 className="settings-label">外观</h3>
-            <div className="theme-switch">
-              {(["system", "light", "dark"] as ThemeMode[]).map((mode) => (
-                <button
-                  type="button"
-                  key={mode}
-                  className={`theme-option ${theme === mode ? "is-active" : ""}`}
-                  onClick={() => chooseTheme(mode)}
-                >
-                  {mode === "system" ? "跟随系统" : mode === "light" ? "浅色" : "深色"}
-                </button>
-              ))}
+            <div className="settings-field">
+              <span className="settings-field-label">主题</span>
+              <div className="theme-switch">
+                {(["system", "light", "dark"] as ThemeMode[]).map((mode) => (
+                  <button
+                    type="button"
+                    key={mode}
+                    className={`theme-option ${theme === mode ? "is-active" : ""}`}
+                    onClick={() => chooseTheme(mode)}
+                  >
+                    {mode === "system" ? "跟随系统" : mode === "light" ? "浅色" : "深色"}
+                  </button>
+                ))}
+              </div>
             </div>
+            <div className="settings-field">
+              <span className="settings-field-label">正文字号</span>
+              <div className="theme-switch">
+                {(
+                  [
+                    ["normal", "标准"],
+                    ["large", "大"],
+                    ["xlarge", "特大"],
+                  ] as [TextSize, string][]
+                ).map(([size, label]) => (
+                  <button
+                    type="button"
+                    key={size}
+                    className={`theme-option ${textSize === size ? "is-active" : ""}`}
+                    onClick={() => chooseTextSize(size)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="settings-desc">
+              正文字号只影响主窗口的回复正文与输入区。悬浮球与输入条是定尺寸窗口，不随此设置缩放。
+            </p>
           </section>
 
           <section className="settings-group" id="set-card">
@@ -346,7 +380,7 @@ export function SettingsPanel() {
                 </button>
               </div>
             </div>
-            <p className="settings-desc">点击预览卡片选择样式，保存后生效。预览跟随上方主题。</p>
+            <p className="settings-desc">点击预览卡片选择样式，保存后生效。预览可单独切换明暗，默认取当前界面主题。</p>
             {presetErrors.__list__ && (
               <span className="settings-hint is-error">预设列表读取失败：{presetErrors.__list__}</span>
             )}

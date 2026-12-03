@@ -86,3 +86,8 @@ export function onSettingsChanged(handler: () => void, signal?: AbortSignal) {
 export function emitSettingsChanged() {
   return emit("qq://settings-changed");
 }
+
+/// 托盘「主题」子菜单点击：后端只广播意图，主题的事实源仍是前端的 localStorage。
+export function onThemeSet(handler: (mode: string) => void, signal?: AbortSignal) {
+  return guarded<string>("qq://theme-set", handler, signal);
+}
