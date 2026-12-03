@@ -1,0 +1,33 @@
+<h2>先说结论</h2>
+<p><strong>不要在解码层做分块假设</strong>：TCP 只保证字节顺序，不保证「一次读取 = 一条完整消息」。<span class="ds-markdown-cite">1</span></p>
+<p>三种常见错误：<br>一是把一次 read 当成完整帧；<br>二是在 UTF-8 边界上直接转换；<br>三是把<em>缓冲区大小</em>当成协议常量。</p>
+<h3>正确的做法</h3>
+<ol>
+<li>维护一个持续累积的 <code>Vec&lt;u8&gt;</code> 缓冲区。</li>
+<li>循环尝试解析，失败就等下一次读取。
+<ul><li>解析成功则消费已用长度。</li><li>剩余字节留到下一轮。</li></ul>
+</li>
+<li>用 <code>Utf8Error::valid_up_to</code> 处理半个字符。</li>
+</ol>
+<p>核心循环如下：</p>
+<pre><code class="language-rust">let mut buf = Vec::new();
+loop {
+    buf.extend_from_slice(&amp;chunk);
+
+    while let Some(frame) = parse(&amp;buf) {
+        handle(frame);
+    }
+
+    // 这里不能 clear，否则半帧会丢
+}
+</code></pre>
+<table>
+<thead><tr><th>方案</th><th>复杂度</th><th>是否推荐</th></tr></thead>
+<tbody><tr><td>每次 read 当一帧</td><td>低</td><td>否</td></tr><tr><td>长度前缀 + 累积缓冲</td><td>中</td><td>是</td></tr></tbody>
+</table>
+<blockquote><p>若确认对端是本机回环，可以放宽假设，但不要写进协议文档。</p></blockquote>
+<p>延迟上界是 <em>O(帧长)</em>，内存上界是一帧，参考 <a href="https://example.com/framing">帧格式建议</a>；<del>不要用 sleep 轮询</del>。</p>
+<hr>
+<p>行内公式 <span class="katex"><span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">O(n)</annotation></semantics></math></span><span class="katex-html">O(n)</span></span>，块级公式：</p>
+<div class="katex-display"><span class="katex"><span class="katex-mathml"><math><semantics><annotation encoding="application/x-tex">T = \sum_{i=1}^{n} t_i</annotation></semantics></math></span><span class="katex-html">T = Σ</span></span></div>
+<p>示意图：<img alt="缓冲示意" src="https://example.com/buf.png">（从略）</p>
