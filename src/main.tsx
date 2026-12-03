@@ -4,6 +4,7 @@ import "./styles/global.css";
 import { PanelWindow } from "./windows/PanelWindow";
 import { ComposerWindow } from "./windows/ComposerWindow";
 import { MainWindow } from "./windows/MainWindow";
+import { ReaderWindow } from "./windows/ReaderWindow";
 import {
   applyTheme,
   commitTheme,
@@ -18,8 +19,8 @@ import { onThemeSet } from "./lib/events";
 const windowId = new URLSearchParams(window.location.search).get("window");
 applyTheme(loadTheme());
 watchTheme();
-// 字号只被主窗口的阅读区消费，另外两个定尺寸窗口执行这段是无副作用的空操作，
-// 不做窗口分支：三个窗口行为一致，少一条会随窗口增减而失效的条件。
+// 字号被主窗口与阅读框的阅读区消费；定尺寸的球/输入条执行这段是空操作。
+// 不做窗口分支：各窗口行为一致，少一条会随窗口增减而失效的条件。
 applyTextSize(loadTextSize());
 watchTextSize();
 
@@ -40,6 +41,8 @@ function App() {
       return <MainWindow />;
     case "composer":
       return <ComposerWindow />;
+    case "reader":
+      return <ReaderWindow />;
     case "panel":
     default:
       return <PanelWindow />;

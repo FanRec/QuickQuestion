@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "katex/dist/katex.min.css";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { copyAsImage, copyAsRichText } from "../lib/copy";
-import { createMarkdown, withTableWrapper } from "../lib/markdown";
+import { copyCodeFromEvent } from "../lib/code-block";
+import { createReadingMarkdown } from "../lib/markdown";
 import { markdownLinkHref } from "../lib/markdown-links";
 import {
   activeSession,
@@ -30,22 +30,11 @@ import { SettingsPanel } from "./SettingsPanel";
 import mascot from "../assets/mascot.png";
 import logo from "../assets/logo.png";
 import "./MainWindow.css";
+import "../styles/markdown.css";
+import "../styles/menu.css";
 
-const md = createMarkdown({ highlight: true });
-// 代码块自带头栏：语言名 + 复制按钮。按钮内容由事件委托读取 <code>，
-// 不把代码副本塞进 HTML 属性；这里只负责结构。
-const defaultFence = md.renderer.rules.fence!;
-md.renderer.rules.fence = (tokens, idx, options, env, self) => {
-  const lang = tokens[idx].info.trim().split(/\s+/)[0] ?? "";
-  const head =
-    `<div class="code-block-head">` +
-    `<span class="code-lang">${lang ? md.utils.escapeHtml(lang) : ""}</span>` +
-    `<button type="button" class="code-copy" data-code-copy aria-label="复制代码" title="复制代码">复制</button>` +
-    `</div>`;
-  return `<div class="code-block">${head}${defaultFence(tokens, idx, options, env, self)}</div>`;
-};
-// 宽表在详情栏里会溢出：包一层容器做横向滚动，而不是让整个详情区横向滚动。
-withTableWrapper(md);
+// 阅读面渲染基线（代码块头栏 + 高亮 + 宽表滚动）与阅读框共用。
+const md = createReadingMarkdown();
 type Panel = "list" | "settings" | "help";
 type Menu =
   | { x: number; y: number; kind: "session"; sessionId: string }
@@ -361,31 +350,6 @@ export function MainWindow() {
     }
   };
 
-  // 代码块复制：按钮是渲染进 innerHTML 的真实 button，这里做事件委托。
-  const copyCode = (e: React.MouseEvent<HTMLDivElement>) => {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-code-copy]");
-    if (!btn) return;
-    const code = btn.closest(".code-block")?.querySelector("code")?.textContent ?? "";
-    void writeText(code).then(
-      () => {
-        btn.textContent = "已复制";
-        btn.classList.add("is-copied");
-        window.setTimeout(() => {
-          btn.textContent = "复制";
-          btn.classList.remove("is-copied");
-        }, 1500);
-      },
-      () => {
-        btn.textContent = "复制失败";
-        btn.classList.add("is-error");
-        window.setTimeout(() => {
-          btn.textContent = "复制";
-          btn.classList.remove("is-error");
-        }, 3000);
-      },
-    );
-  };
-
   // markdown 区点击：链接一律开系统浏览器——网页内的 <a> 若不拦截，
   // 会把本窗口导航到外部站点，应用 UI 直接丢失，外部页面还带着 IPC 权限运行。
   const onMarkdownClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -396,7 +360,7 @@ export function MainWindow() {
       );
       return;
     }
-    copyCode(e);
+    copyCodeFromEvent(e);
   };
 
   // 与悬浮输入条一致：只认粘贴进来的图片，文字粘贴走浏览器默认行为。

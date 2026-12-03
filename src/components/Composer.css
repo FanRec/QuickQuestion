@@ -286,7 +286,7 @@
   display: flex;
   align-items: flex-end;
   margin-top: 10px;
-  min-height: 26px;
+  min-height: 28px;
 }
 
 .composer-bubble-btns {
@@ -307,16 +307,17 @@
   user-select: none;
 }
 
+/* 纯图标圆钮：四个动作等宽，文字交给 title 与 aria-label。
+   反馈不再靠改文案，而是图标形变（复制/贴图成功变勾），与历史列表同一套语言。 */
 .composer-bubble-btn {
   display: inline-flex;
   flex: none;
-  white-space: nowrap;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 11px;
-  border-radius: 999px;
-  font-size: 11.5px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
   color: var(--text-secondary);
   background: var(--surface);
   border: 1px solid var(--history-border);
@@ -332,6 +333,14 @@
 .composer-bubble-btn--error {
   color: var(--danger);
   border-color: var(--danger);
+}
+
+/* 阅读框被拒时的临时说明：只解释一次，不改变气泡主体。 */
+.composer-bubble-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--danger);
 }
 
 .composer-login-btn {

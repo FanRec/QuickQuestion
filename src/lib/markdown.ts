@@ -53,3 +53,29 @@ export function withTableWrapper(md: ReturnType<typeof createMarkdown>): void {
       close ? close(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options)
     }</div>`;
 }
+
+/**
+ * 阅读面渲染基线：主窗口详情与阅读框共用。
+ *
+ * 与 createMarkdown 的差别只有「给人读」这一层：代码块加头栏与复制按钮、
+ * 宽表包横向滚动。剪贴板与贴图出口另有自己的结构改写，不并进来。
+ *
+ * 抽出来的时机是第二个消费者出现（阅读框），不是提前设计：
+ * 头栏的 DOM、按钮 class 与 `data-code-copy` 必须两处逐字一致，
+ * 否则事件委托只在一处生效，而那种缺陷不会在类型检查里暴露。
+ */
+export function createReadingMarkdown() {
+  const md = createMarkdown({ highlight: true });
+  withTableWrapper(md);
+  const defaultFence = md.renderer.rules.fence!;
+  md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+    const lang = tokens[idx].info.trim().split(/\s+/)[0] ?? "";
+    const head =
+      `<div class="code-block-head">` +
+      `<span class="code-lang">${lang ? md.utils.escapeHtml(lang) : ""}</span>` +
+      `<button type="button" class="code-copy" data-code-copy aria-label="复制代码" title="复制代码">复制</button>` +
+      `</div>`;
+    return `<div class="code-block">${head}${defaultFence(tokens, idx, options, env, self)}</div>`;
+  };
+  return md;
+}

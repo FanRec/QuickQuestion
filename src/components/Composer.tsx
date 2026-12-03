@@ -22,6 +22,7 @@ import {
   onStream,
 } from "../lib/events";
 import { hasImageFiles, savePastedImages } from "../lib/paste";
+import { openReader, READER_MAX } from "../lib/reader";
 import { showWindow } from "../lib/windows";
 import mascotFace from "../assets/mascot-face.png";
 import "./Composer.css";
@@ -62,6 +63,10 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
   const [pasted, setPasted] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [pasteFailed, setPasteFailed] = useState(false);
+  // 阅读框被拒（超过上限/创建失败）时的临时说明；不写 error，否则会顶掉当前回答。
+  const [readerHint, setReaderHint] = useState<string | null>(null);
+  // 防止连点两次放大：两条并发创建会撞同一个窗口 label。
+  const [readerOpening, setReaderOpening] = useState(false);
   // 独立窗口整体自动收起秒数；0 表示永不。仅 window 变体生效。
   const [popupHideSecs, setPopupHideSecs] = useState(0);
   // 每次 Alt+Q 唤起 +1，用于重置独立窗口的空闲计时。
@@ -70,7 +75,10 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // 内容根节点：用它实测高度上报给宿主窗口。
   const bodyRef = useRef<HTMLDivElement>(null);
+  // 放大时用气泡的实际矩形作锚点，阅读框从它左上角长出来。
+  const bubbleRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
+  const hintTimer = useRef<number | undefined>(undefined);
   // hideSecs 用 ref 读取：stream effect 不依赖它，否则设置变更会触发 cleanup
   // 清掉已排定的隐藏计时器，导致当前回答永不自动消失。
   const hideSecsRef = useRef(5);
@@ -210,6 +218,7 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
     return () => {
       ac.abort();
       window.clearTimeout(hideTimer.current);
+      window.clearTimeout(hintTimer.current);
     };
   }, []);
 
@@ -339,6 +348,40 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
     if (variant === "window") onClose?.();
   };
 
+  const flashReaderHint = (text: string) => {
+    window.clearTimeout(hintTimer.current);
+    setReaderHint(text);
+    hintTimer.current = window.setTimeout(() => setReaderHint(null), 2500);
+  };
+
+  // 放大：内容搬进独立阅读框，气泡随之收起；输入框与草稿不动。
+  const openReaderHere = async () => {
+    if (!exchangeId || !bubbleRef.current || readerOpening) return;
+    const rect = bubbleRef.current.getBoundingClientRect();
+    setReaderOpening(true);
+    try {
+      const result = await openReader(exchangeId, { left: rect.left, top: rect.top });
+      if (!result.ok) {
+        flashReaderHint(
+          result.reason === "limit"
+            ? `最多同时打开 ${READER_MAX} 个阅读框，先关掉一张`
+            : (result.message ?? "打开阅读框失败"),
+        );
+        return;
+      }
+      // 气泡的使命结束：隐藏计时器必须一起清掉，否则它到点会去清空下一轮回答。
+      window.clearTimeout(hideTimer.current);
+      setAnswer(null);
+      setExchangeId(null);
+      setCopied(false);
+      setPasted(false);
+    } catch (e) {
+      flashReaderHint(`打开阅读框失败：${errText(e)}`);
+    } finally {
+      setReaderOpening(false);
+    }
+  };
+
   // 拖动：位移 >3px 才判定，避免点按钮时误拖。
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -358,6 +401,7 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
     <div className="composer-body" ref={bodyRef}>
       {bubbleShown && (
         <div
+          ref={bubbleRef}
           className={`composer-bubble${error ? " composer-bubble--error" : ""}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -449,34 +493,62 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
               <div className="composer-bubble-btns">
                 <button
                   type="button"
+                  className="composer-bubble-btn"
+                  title="放大阅读（独立窗口，可拖动缩放）"
+                  aria-label="放大阅读"
+                  onClick={() => void openReaderHere()}
+                >
+                  <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                    <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
                   className={`composer-bubble-btn${copyFailed ? " composer-bubble-btn--error" : ""}`}
-                  title={copyFailed ? "复制失败，可重试" : "复制富文本"}
+                  title={copyFailed ? "复制失败，可重试" : copied ? "已复制" : "复制富文本"}
+                  aria-label="复制富文本"
                   onClick={() => void copyAnswer()}
                 >
-                  <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
-                    <rect x="8" y="8" width="12" height="12" rx="2" stroke="currentColor" strokeWidth="1.8" fill="none" />
-                    <path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
-                  </svg>
-                  {copyFailed ? "失败" : copied ? "已复制" : "复制"}
+                  {copied ? (
+                    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                      <rect x="8" y="8" width="12" height="12" rx="2" stroke="currentColor" strokeWidth="1.8" fill="none" />
+                      <path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+                    </svg>
+                  )}
                 </button>
                 <button
                   type="button"
                   className={`composer-bubble-btn${pasteFailed ? " composer-bubble-btn--error" : ""}`}
-                  title={pasteFailed ? "贴图失败，可重试" : "渲染成图片，供 Snipaste 贴图"}
+                  title={pasteFailed ? "贴图失败，可重试" : pasted ? "已贴图" : "渲染成图片，供 Snipaste 贴图"}
+                  aria-label="复制为图片"
                   onClick={() => void pasteImage()}
                 >
-                  <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
-                    <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.8" fill="none" />
-                    <circle cx="8.5" cy="10" r="1.5" fill="currentColor" />
-                    <path d="M4 17l5-5 4 4 3-3 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                  </svg>
-                  {pasteFailed ? "失败" : pasted ? "已贴图" : "贴图"}
+                  {pasted ? (
+                    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                      <path d="M5 13l4 4L19 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+                      <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.8" fill="none" />
+                      <circle cx="8.5" cy="10" r="1.5" fill="currentColor" />
+                      <path d="M4 17l5-5 4 4 3-3 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                    </svg>
+                  )}
                 </button>
-                <button type="button" className="composer-bubble-btn" onClick={openInMain}>
-                  <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
+                <button
+                  type="button"
+                  className="composer-bubble-btn"
+                  title="在主窗口中查看"
+                  aria-label="在主窗口中查看"
+                  onClick={openInMain}
+                >
+                  <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
                     <path d="M14 5h5v5M19 5l-8 8M10 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
                   </svg>
-                  打开
                 </button>
               </div>
               {!!answer && answer.length <= 140 && (
@@ -484,6 +556,7 @@ export function Composer({ variant, onContentHeight, onClose, onBusyChange }: Co
               )}
             </div>
           )}
+          {readerHint && <div className="composer-bubble-hint">{readerHint}</div>}
         </div>
       )}
 

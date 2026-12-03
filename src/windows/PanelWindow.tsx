@@ -5,6 +5,7 @@ import { copyAsImage, copyAsRichText } from "../lib/copy";
 import { IconButton } from "../components/IconButton";
 import { Composer } from "../components/Composer";
 import { deleteExchange, errText, isSending, listExchanges, setPanelVisible } from "../lib/api";
+import { openReader, READER_MAX } from "../lib/reader";
 import {
   emitRefresh,
   emitSelect,
@@ -59,7 +60,13 @@ export function PanelWindow() {
     [],
   );
   const [historyQuery, setHistoryQuery] = useState("");
-  const [historyMenu, setHistoryMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [historyMenu, setHistoryMenu] = useState<{
+    id: string;
+    x: number;
+    y: number;
+    /** 「更多」按钮的位置：阅读框从这里长出来，不另算锚点。 */
+    anchor: { left: number; top: number };
+  } | null>(null);
   // 悬浮球右键菜单：只在球行上唤出，窗口需要临时加高才放得下。
   const [orbMenuOpen, setOrbMenuOpen] = useState(false);
   const dragRef = useRef({ x: 0, y: 0, moved: false });
@@ -195,6 +202,10 @@ export function PanelWindow() {
       if (!visible) {
         setOrbMenuOpen(false);
         setHistoryMenu(null);
+      } else {
+        // 阅读框也是 alwaysOnTop。球重新出现时把它抬回同档最上层，
+        // 否则可能被卡片盖住、看得见点不到。
+        void getCurrentWindow().setAlwaysOnTop(true);
       }
     }, ac.signal);
     // Alt+Q 抢焦点：球自己的输入条若开着且没在回复，就让位收起。
@@ -245,6 +256,23 @@ export function PanelWindow() {
       flash(null, 0);
     } catch (e) {
       flash(`贴图失败：${errText(e)}`, 4000);
+    }
+  };
+
+  // 从历史直接开一张阅读框：多实例下，旧回答不必重新提问才能放大。
+  const openReaderFromHistory = async (target: {
+    id: string;
+    anchor: { left: number; top: number };
+  }) => {
+    setHistoryMenu(null);
+    const result = await openReader(target.id, target.anchor);
+    if (!result.ok) {
+      flash(
+        result.reason === "limit"
+          ? `最多同时打开 ${READER_MAX} 个阅读框`
+          : (result.message ?? "打开阅读框失败"),
+        2500,
+      );
     }
   };
 
@@ -411,7 +439,7 @@ export function PanelWindow() {
                           // 菜单固定宽高，先夹回窗口内，下方放不下就翻到按钮上方。
                           // 不这样做的话，列表末尾的「更多」菜单会被窗口底边裁掉。
                           const menuW = 132;
-                          const menuH = 112;
+                          const menuH = 148;
                           const x = Math.max(
                             8,
                             Math.min(rect.right - menuW, window.innerWidth - menuW - 8),
@@ -422,7 +450,14 @@ export function PanelWindow() {
                               ? Math.max(8, rect.top - menuH - 4)
                               : below;
                           setHistoryMenu((prev) =>
-                            prev?.id === item.id ? null : { id: item.id, x, y },
+                            prev?.id === item.id
+                              ? null
+                              : {
+                                  id: item.id,
+                                  x,
+                                  y,
+                                  anchor: { left: rect.left, top: rect.top },
+                                },
                           );
                         }}
                       >
@@ -484,6 +519,23 @@ export function PanelWindow() {
               <path d="M14 4h6v6M20 4l-8 8M10 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" fill="none" />
             </svg>
             查看这条
+          </button>
+          <button
+            type="button"
+            className="panel-history-menu-item"
+            onClick={() => void openReaderFromHistory(historyMenu)}
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path
+                d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              />
+            </svg>
+            放大阅读
           </button>
           <button
             type="button"

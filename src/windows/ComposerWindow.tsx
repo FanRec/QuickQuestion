@@ -86,6 +86,8 @@ export function ComposerWindow() {
           if (busy && !(await win.isVisible().catch(() => false))) return;
           const cursor = await cursorPosition().catch(() => null);
           await placeComposer(cursor ?? { x: 400, y: 300 }, contentHRef.current, PANEL_W);
+          // 阅读框同为 alwaysOnTop：唤起输入条时把它抬到同档最上层。
+          await win.setAlwaysOnTop(true);
           await win.show();
           await win.setFocus();
         } finally {

@@ -1,0 +1,232 @@
+/* 阅读框：界面上只有一张卡片。
+   没有顶栏、底栏、问题栏与常驻按钮——拖动靠内边距环，缩放靠外缘 8px，
+   关闭钮 hover 才出现，动作在右键菜单里。 */
+
+.reader-root {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.reader-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 28px 32px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: var(--surface);
+  /* 无外阴影：无边框窗口在当前平台拿不到可靠的阴影，1px 描边负责边界。 */
+  border: 1px solid var(--separator-strong);
+  overflow: hidden;
+  color: var(--text-primary);
+  /* 内容未就绪前整卡透明：窗口可以先显示、先定位，但不会闪一张空白卡。 */
+  opacity: 0;
+  cursor: grab;
+}
+
+.reader-card.is-ready {
+  opacity: 1;
+  animation: reader-in 160ms var(--ease);
+}
+
+@keyframes reader-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.reader-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* 负外边距把滚动槽推进内边距：滚动条距窗口右缘 12px，
+     正文仍距右缘 32px，两者都不会压到 8px 的缩放带。 */
+  margin-right: -20px;
+  padding-right: 20px;
+  overscroll-behavior: contain;
+  user-select: text;
+  cursor: auto;
+}
+
+.reader-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.reader-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.reader-scroll::-webkit-scrollbar-thumb {
+  background: var(--separator-strong);
+  border-radius: 2px;
+}
+
+.reader-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--text-tertiary);
+}
+
+/* 问题作正文首行：多张卡同屏时靠它区分，不做成顶栏，随内容滚走。 */
+.reader-question {
+  margin: 0 0 16px;
+  font-size: var(--fs-read-text);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reader-body {
+  font-size: var(--fs-read-body);
+  line-height: 1.8;
+  /* 窗口再宽也只到 46em：再长的行读起来会丢行。 */
+  max-width: 46em;
+}
+
+.reader-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+.reader-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 30;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--separator);
+  color: var(--text-tertiary);
+  opacity: 0;
+  /* 不可见时不接收点击：否则在右上角拖窗口会误触关窗。 */
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+
+.reader-card:hover .reader-close,
+.reader-close:focus-visible {
+  opacity: 0.9;
+  pointer-events: auto;
+}
+
+.reader-close:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+/* 缩放手柄：只有光标变化，没有可见图形。 */
+.reader-rz {
+  position: fixed;
+  z-index: 40;
+}
+
+.reader-rz--n {
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.reader-rz--s {
+  bottom: 0;
+  left: 14px;
+  right: 14px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.reader-rz--e {
+  top: 14px;
+  right: 0;
+  bottom: 14px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.reader-rz--w {
+  top: 14px;
+  left: 0;
+  bottom: 14px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.reader-rz--ne {
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+}
+
+.reader-rz--nw {
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+
+.reader-rz--se {
+  bottom: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+
+.reader-rz--sw {
+  bottom: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+}
+
+/* 复制/贴图的瞬时反馈：1.6s 自动消失，不占常驻空间。 */
+.reader-toast {
+  position: absolute;
+  left: 20px;
+  bottom: 14px;
+  z-index: 35;
+  height: 26px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  border: 1px solid var(--separator);
+  box-shadow: var(--shadow-2);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  pointer-events: none;
+  animation: reader-toast-in 120ms var(--ease);
+}
+
+@keyframes reader-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-card.is-ready,
+  .reader-toast {
+    animation: none;
+  }
+}
