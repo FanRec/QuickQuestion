@@ -7,6 +7,7 @@ mod error;
 pub mod model;
 mod store;
 mod tray;
+pub mod update;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -229,6 +230,8 @@ pub fn run() {
             commands::park_browser_window,
             commands::get_settings,
             commands::update_settings,
+            commands::check_update,
+            commands::skip_update,
             commands::list_card_presets,
             commands::load_card_preset,
             commands::open_card_presets_dir,

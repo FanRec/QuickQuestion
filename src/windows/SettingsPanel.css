@@ -450,3 +450,84 @@
   border-color: var(--accent);
   color: var(--accent-strong);
 }
+
+/* ── 关于 ── */
+
+.settings-version-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.settings-version {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings-version-name {
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+/* 版本号数字等宽：切换版本时不抖动。 */
+.settings-version-num {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-version-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.settings-version-state {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.settings-version-state.is-available {
+  color: var(--accent);
+}
+
+.settings-version-state.is-error {
+  color: var(--danger);
+}
+
+.settings-version-extra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+/* 弱动作：跳过版本之类的次要选择，不参与主按钮竞争。 */
+.settings-textbtn {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  transition: color var(--dur) var(--ease);
+}
+
+.settings-textbtn:hover {
+  color: var(--accent);
+}
+
+/* 强调但非填充：「保存」已是页面唯一的主按钮，这里不能再抢。 */
+.settings-button--accent {
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.settings-button--accent:hover {
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+}

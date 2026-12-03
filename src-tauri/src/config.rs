@@ -32,6 +32,10 @@ pub struct Settings {
     /// 贴图样式预设 id；只存标识，不存 CSS 内容。
     #[serde(default = "default_card_preset")]
     pub card_preset: String,
+    /// 用户点过「跳过此版本」的 tag。单一写入口是 `set_skipped_version`，
+    /// 不在 update_settings 白名单里：前端设置快照不得覆盖它。
+    #[serde(default)]
+    pub skipped_version: String,
 }
 
 fn default_card_preset() -> String {
@@ -61,6 +65,7 @@ impl Default for Settings {
             bubble_hide_secs: 5,
             popup_hide_secs: 0,
             card_preset: default_card_preset(),
+            skipped_version: String::new(),
         }
     }
 }
@@ -118,6 +123,16 @@ impl ConfigService {
         Ok(true)
     }
 
+    /// 记住用户跳过的版本。传空串即清除跳过状态（下次仍会提示该版本）。
+    pub fn set_skipped_version(&self, tag: &str) -> Result<(), AppError> {
+        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut settings = self.load_inner();
+        // 存进去的值要与 check_update 的比较对象逐字相等，否则带空白的 tag
+        // 会让"跳过"失效（比较永远不等）而用户看不到任何报错。
+        settings.skipped_version = tag.trim().to_string();
+        self.save_inner(&settings)
+    }
+
     pub fn save(&self, settings: &Settings) -> Result<(), AppError> {
         let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
         self.save_inner(settings)
@@ -161,6 +176,7 @@ fn normalize(mut s: Settings) -> Settings {
     if s.card_preset.is_empty() {
         s.card_preset = default_card_preset();
     }
+    s.skipped_version = s.skipped_version.trim().to_string();
     s
 }
 
@@ -180,6 +196,8 @@ mod tests {
         assert_eq!(s.browser_port, 9222);
         assert_eq!(s.quiet_ms, 900);
         assert_eq!(s.card_preset, "classic");
+        // 老配置没有跳过版本字段，必须默认空串而不是解析失败。
+        assert_eq!(s.skipped_version, "");
     }
 
     #[test]
@@ -220,6 +238,26 @@ mod tests {
         assert_eq!(svc.load().system_prompt, "长期设定");
         assert_eq!(svc.load().last_session_id, "sess-9");
         assert!(!dir.join("settings.json.tmp").exists(), "不应残留临时文件");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn skipped_version_persists_and_can_be_cleared() {
+        let dir = std::env::temp_dir().join(format!("qq-config-skip-{}", std::process::id()));
+        let svc = ConfigService {
+            path: dir.join("settings.json"),
+            write_lock: Arc::new(Mutex::new(())),
+        };
+        svc.save(&Settings::default()).expect("保存应成功");
+
+        svc.set_skipped_version("v0.1.4").expect("写入应成功");
+        assert_eq!(svc.load().skipped_version, "v0.1.4");
+
+        // 同一把写锁下不能把其他字段写丢。
+        svc.set_skipped_version("").expect("清除应成功");
+        assert_eq!(svc.load().skipped_version, "");
+        assert_eq!(svc.load().hotkey, "Alt+Q");
 
         std::fs::remove_dir_all(&dir).ok();
     }

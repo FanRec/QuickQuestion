@@ -166,3 +166,22 @@ export function loadCardPreset(id: string): Promise<string> {
 export function openCardPresetsDir(): Promise<void> {
   return invoke("open_card_presets_dir");
 }
+
+/**
+ * 检查更新的结论，与后端 `UpdateCheck` 一一对应。
+ * `available.url` 由后端给固定地址，前端不拼接 tag。
+ */
+export type UpdateCheck =
+  | { kind: "latest" }
+  | { kind: "available"; version: string; url: string }
+  | { kind: "skipped"; version: string };
+
+/** 查一次最新版本。查不到时 reject——调用方据此区分"没查成"与"已是最新"。 */
+export function checkUpdate(): Promise<UpdateCheck> {
+  return invoke("check_update");
+}
+
+/** 记住跳过的版本；传空串即取消跳过。 */
+export function skipUpdate(tag: string): Promise<void> {
+  return invoke("skip_update", { tag });
+}

@@ -1,12 +1,28 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
-import { browserStatus, errText, getSettings, parkBrowserWindow, updateSettings, type Settings } from "../lib/api";
+import { AboutSection } from "../components/AboutSection";
+import {
+  browserStatus,
+  errText,
+  getSettings,
+  parkBrowserWindow,
+  updateSettings,
+  type Settings,
+} from "../lib/api";
 import { applyTheme, loadTheme, type ThemeMode } from "../lib/theme";
 import { emitSettingsChanged } from "../lib/events";
 import { listPresets, loadPresetCss, openPresetsDir, type PresetInfo } from "../lib/card-presets";
 import "./SettingsPanel.css";
 
-type SectionId = "login" | "prompt" | "appearance" | "card" | "hotkey" | "autohide" | "advanced";
+type SectionId =
+  | "login"
+  | "prompt"
+  | "appearance"
+  | "card"
+  | "hotkey"
+  | "autohide"
+  | "advanced"
+  | "about";
 
 const NAV: { id: SectionId; label: string }[] = [
   { id: "login", label: "登录状态" },
@@ -16,6 +32,7 @@ const NAV: { id: SectionId; label: string }[] = [
   { id: "hotkey", label: "唤起快捷键" },
   { id: "autohide", label: "自动消失" },
   { id: "advanced", label: "高级设置" },
+  { id: "about", label: "关于" },
 ];
 
 // 预览用固定短样例：保证渲染快，也保证不会撞上 8000px 高度上限。
@@ -463,6 +480,8 @@ export function SettingsPanel() {
               <span className="settings-hint">误判回复未完成时可调大，默认 900</span>
             </label>
           </details>
+
+          <AboutSection />
         </div>
 
         <div className="settings-footer">

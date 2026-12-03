@@ -745,7 +745,61 @@ pub fn update_settings(
     current.popup_hide_secs = settings.popup_hide_secs;
     current.card_preset = settings.card_preset;
     // current.last_session_id 保持不变：它是后端专属的恢复点。
+    // current.skipped_version 同理：单一写入口是 skip_update。
     state.config.save(&current)
+}
+
+/// 检查更新的结论。`url` 由后端给出固定地址，前端不得自行拼接 tag——
+/// 解析出的 tag 属于不可信输入，越少参与 URL 构造越好。
+///
+/// 用枚举而不是 `Option<Info>`：`None` 无法区分"已是最新"和"用户跳过了这一版"，
+/// 而这两句话对用户含义完全不同，把前者说成后者就是撒谎。
+///
+/// 改动这里的形状必须同步 `src/lib/api.ts` 的 `UpdateCheck`：
+/// 两边的对应关系只有这条注释在维持，编译器管不到。
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum UpdateCheck {
+    /// 已确认没有更新。
+    Latest,
+    Available { version: String, url: String },
+    /// 最新版本正是用户主动跳过的那一版。
+    Skipped { version: String },
+}
+
+/// 检查更新：只读 GitHub 上的最新 tag，不下载、不安装。
+///
+/// `Err` 表示这次没查成——前端必须把"没查成"和"已是最新"分开显示，
+/// 所以"响应不符合约定"也算失败，不能吞成 `Latest`。
+#[tauri::command]
+pub async fn check_update(state: State<'_, Arc<AppState>>) -> Result<UpdateCheck, AppError> {
+    let current = env!("CARGO_PKG_VERSION");
+    let latest = crate::update::fetch_latest_tag()
+        .await?
+        .ok_or_else(|| AppError::msg("检查更新失败：无法获取最新版本"))?;
+
+    // 先判"是否更新"，再判"是否被跳过"：用户跳过 v0.1.4 之后又手动装上了它，
+    // 此时最新版就是自己，应该显示"已是最新"而不是"已跳过 v0.1.4"。
+    if !crate::update::is_newer(&latest, current) {
+        return Ok(UpdateCheck::Latest);
+    }
+    if latest == state.config.load().skipped_version {
+        return Ok(UpdateCheck::Skipped { version: latest });
+    }
+    Ok(UpdateCheck::Available {
+        version: latest,
+        url: crate::update::RELEASES_LATEST.to_string(),
+    })
+}
+
+/// 跳过指定版本；传空串即取消跳过。tag 来自前端，仍按不可信输入校验。
+#[tauri::command]
+pub fn skip_update(state: State<'_, Arc<AppState>>, tag: String) -> Result<(), AppError> {
+    let tag = tag.trim();
+    if !tag.is_empty() && crate::update::parse_version(tag).is_none() {
+        return Err(AppError::msg("版本号格式无效"));
+    }
+    state.config.set_skipped_version(tag)
 }
 
 /// 列出用户目录中的贴图样式预设；内置两款由前端补齐。
