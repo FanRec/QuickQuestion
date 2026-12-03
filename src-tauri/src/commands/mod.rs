@@ -14,6 +14,10 @@ use crate::model::{BrowserStatus, Exchange, Session};
 use crate::store::to_markdown;
 use crate::AppState;
 
+/// 发送权被占用时的统一提示。发送、切会话、登录三条入口都受同一个发送权约束，
+/// 同一状态必须说同一句话；分散成字面量迟早改一处漏一处。
+const BUSY_MSG: &str = "正在回复中，请等待完成或先打断。";
+
 /// 前端隐藏悬浮球（右键菜单 / Alt+F4）时统一走后端，
 /// 保证托盘文案与窗口实际可见性一致。
 #[tauri::command]
@@ -225,7 +229,7 @@ pub async fn send_message(
 ) -> Result<SendResult, AppError> {
     // 抢发送权：失败要立刻明确返回，前端才能提示"正在回复中"而不是静默卡住。
     if !state.try_begin_send() {
-        return Err(AppError::msg("正在回复中，请等待完成或先打断。".to_string()));
+        return Err(AppError::msg(BUSY_MSG));
     }
     // 从这一刻起发送权由 guard 持有：任何失败/提前返回都自动释放，
     // 成功路径则把 guard 交给事件消费任务，到终态再释放。
@@ -601,7 +605,7 @@ pub async fn switch_session(
 ) -> Result<Session, AppError> {
     // 回复进行中不能切：导航会重建 DOM，正在轮询的回复直接丢失。
     if state.sending.load(std::sync::atomic::Ordering::SeqCst) {
-        return Err(AppError::msg("正在回复中，请等待完成或先打断。".to_string()));
+        return Err(AppError::msg(BUSY_MSG));
     }
     let session = state
         .store
@@ -625,9 +629,17 @@ pub async fn switch_session(
 }
 
 /// 删除会话及其全部问答。
+///
+/// 恢复点指向被删会话时一并清空：否则下次启动会拿一个不存在的 id 去恢复，
+/// `active_session` 只能返 None，配置里则永久留着一条悬空引用。
+/// 配置写失败不能把删除报成失败——记录已经删了，只记日志。
 #[tauri::command]
 pub fn delete_session(state: State<'_, Arc<AppState>>, id: String) -> Result<(), AppError> {
-    state.store.delete_session(&id)
+    state.store.delete_session(&id)?;
+    if let Err(e) = state.config.restore_last_session_if(&id, "") {
+        eprintln!("清理启动恢复点失败：{e}");
+    }
+    Ok(())
 }
 
 /// 删除一条问答。
@@ -657,12 +669,12 @@ pub fn copy_markdown(state: State<'_, Arc<AppState>>, id: String) -> Result<Stri
 pub async fn open_login_window(state: State<'_, Arc<AppState>>) -> Result<(), AppError> {
     // 与切会话同理：导航会重建 DOM，正在轮询的回复会直接丢失。
     if state.sending.load(std::sync::atomic::Ordering::SeqCst) {
-        return Err(AppError::msg("正在回复中，请等待完成或先打断。".to_string()));
+        return Err(AppError::msg(BUSY_MSG));
     }
     let cdp = state.ensure_cdp_for_login().await?;
     // 冷启动准备可能耗时数十秒：入口检查之后仍可能开始发送，导航前再确认一次。
     if state.sending.load(std::sync::atomic::Ordering::SeqCst) {
-        return Err(AppError::msg("正在回复中，请等待完成或先打断。".to_string()));
+        return Err(AppError::msg(BUSY_MSG));
     }
     cdp.open_login_page().await?;
     cdp.focus_window().await

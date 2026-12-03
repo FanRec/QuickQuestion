@@ -242,6 +242,36 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// 恢复点回滚是 CAS：只有当前值仍是预期值才写回，
+    /// 期间用户已切到别的会话时不能覆盖其选择。
+    #[test]
+    fn restore_last_session_only_when_value_matches() {
+        let dir = std::env::temp_dir().join(format!("qq-config-cas-{}", std::process::id()));
+        let svc = ConfigService {
+            path: dir.join("settings.json"),
+            write_lock: Arc::new(Mutex::new(())),
+        };
+        svc.save(&Settings {
+            last_session_id: "sess-a".into(),
+            ..Settings::default()
+        })
+        .expect("保存应成功");
+
+        // 期望值不匹配：不写，保留用户当前的选择。
+        assert!(!svc
+            .restore_last_session_if("sess-b", "sess-old")
+            .expect("回滚应正常返回"));
+        assert_eq!(svc.load().last_session_id, "sess-a");
+
+        // 匹配：写回 target。删除会话时 target 为空串，即清除恢复点。
+        assert!(svc
+            .restore_last_session_if("sess-a", "")
+            .expect("回滚应成功"));
+        assert_eq!(svc.load().last_session_id, "");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn skipped_version_persists_and_can_be_cleared() {
         let dir = std::env::temp_dir().join(format!("qq-config-skip-{}", std::process::id()));
