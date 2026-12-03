@@ -1,7 +1,9 @@
-/* 阅读框：界面上只有一张卡片。
-   没有顶栏、底栏、问题栏与常驻按钮——拖动靠内边距环，缩放靠外缘热区，
-   关闭钮鼠标靠近才出现，动作在右键菜单里。
-   正文排版与字号走 styles/markdown.css 的 .markdown 基线，与主窗口同一套阅读尺度。 */
+/* 阅读框：一张活的贴图卡片。
+   结构与贴图同构——外层 frame、内层 sheet（对应 card-css 的 .qq-frame / .qq-card）。
+   颜色、渐变、圆角全部取自 --qq-*（card-tokens 的变量层，预设可覆盖），
+   所以换主题、换贴图样式，阅读框跟着换。
+   版式是本窗口自己的：字号跟 --fs-read-*、行宽上限 46em、内边距随宽度收放，
+   因为卡片是 800px 海报（正文 20px、上下留 150px 给吉祥物），窗口不是。 */
 
 .reader-root {
   width: 100%;
@@ -9,53 +11,16 @@
   background: transparent;
 }
 
-/* 局部色板：与贴图卡片（lib/card-css.ts 的 classic 预设）同一套材质——
-   淡紫调渐变、紫调描边、顶部一道高光。
-   卡片是 800px 海报尺度（20px 正文、42/30px 圆角、48px 内边距、吉祥物与装饰），
-   阅读框是可变尺寸窗口（正文 11.5~22px，最小 320×200），所以只共享色相与材质，
-   不共享字阶与内边距。
-   文字色取卡片正文色；卡片的 muted(#8d859c) 在 13px 下只有 3.1:1，
-   这里改用应用里已过 AA 的次级色，色相仍在同一族。
-   覆盖语义令牌而不是给每个子元素重写颜色：.markdown 的代码块、表格、分隔线
-   因此自动跟着换，样式表里不用为阅读框写分支。 */
-.reader-card {
-  --rd-frame: linear-gradient(165deg, #ffffff 0%, #fdfbff 52%, #f9f6ff 100%);
-  /* 卡片那边用 .15 的描边配 46px 投影；无边框窗口画不出外阴影（卡片正好铺满窗口，
-     阴影会被裁掉），所以描边略加重一点，独自承担边界。 */
-  --rd-border: rgba(124, 92, 232, 0.18);
-  --rd-sheen: rgba(255, 255, 255, 0.9);
-  --rd-title: #43356f;
-  --text-primary: #494062;
-  --surface: #ffffff;
-  --surface-sunken: #f4f1ff;
-  --separator: rgba(124, 92, 232, 0.14);
-  --separator-strong: rgba(124, 92, 232, 0.24);
-}
-
-:root[data-theme="dark"] .reader-card {
-  --rd-frame: linear-gradient(165deg, #22202e 0%, #1c1a26 58%, #242134 100%);
-  --rd-border: rgba(167, 139, 250, 0.24);
-  --rd-sheen: rgba(255, 255, 255, 0.06);
-  --rd-title: #eae3ff;
-  --text-primary: #d7d1e5;
-  --surface: #21202c;
-  --surface-sunken: #2a2740;
-  --separator: rgba(167, 139, 250, 0.18);
-  --separator-strong: rgba(167, 139, 250, 0.3);
-}
-
+/* 外框：贴图卡片的淡紫渐变边框带。42px 是 800px 海报上的取値，
+   按 0.62 折到窗口尺度并封顶 26px——再大就不像卡片，像胶囊。 */
 .reader-card {
   position: relative;
   width: 100%;
   height: 100%;
-  padding: 26px 30px;
+  padding: clamp(8px, 1.9vw, 13px);
   box-sizing: border-box;
-  border-radius: 20px;
-  background: var(--rd-frame);
-  border: 1px solid var(--rd-border);
-  box-shadow: inset 0 1px 0 var(--rd-sheen);
-  overflow: hidden;
-  color: var(--text-primary);
+  border-radius: min(calc(var(--qq-frame-radius, 42px) * 0.62), 26px);
+  background: var(--qq-frame-bg, #ece5ff);
   /* 从右下角长出来：那一角正好落在气泡的放大按钮上。 */
   transform-origin: right bottom;
   /* 内容未就绪前整卡透明：窗口可以先显示、先定位，但不会闪一张空白卡。 */
@@ -74,14 +39,41 @@
   }
 }
 
+/* 内层：近白卡片。无外阴影——窗口正好铺满卡片，阴影会被裁掉，
+   边界交给 1px 描边（卡片那边是描边 + 46px 投影一起撑住的）。 */
+.reader-sheet {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: min(calc(var(--qq-card-radius, 30px) * 0.68), 21px);
+  background: var(--qq-card-bg, #ffffff);
+  border: 1px solid var(--qq-border, rgba(124, 92, 232, 0.15));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  overflow: hidden;
+  color: var(--text-primary);
+
+  /* 把卡片的语义色投影到应用令牌上：.markdown 的代码块、表格、链接、分隔线
+     因此自动跟着预设走，样式表里不用为阅读框写分支。
+     正文用卡片的 body 色（#494062 在 #f9f6ff 上 8.97:1）；
+     卡片的 muted(#8d859c) 在 13px 只有 3.1:1，不回退到它，次级色留在应用里已过 AA 的值。 */
+  --text-primary: var(--qq-body, #494062);
+  --accent: var(--qq-accent, #7c5ce8);
+  --surface-sunken: var(--qq-code-bg, #f4f1ff);
+  --separator: var(--qq-table-line, rgba(124, 92, 232, 0.16));
+  --separator-strong: var(--qq-border, rgba(124, 92, 232, 0.2));
+}
+
+:root[data-theme="dark"] .reader-sheet {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
 .reader-scroll {
   height: 100%;
+  /* 右侧留 10px：滚动条落在卡片内缘，不贴在圆角上。 */
+  margin-right: 10px;
+  padding: 22px 14px 22px 24px;
   overflow-y: auto;
   overflow-x: hidden;
-  /* 负外边距把滚动槽推进内边距：滚动条距窗口右缘 10px，
-     正好接住 10px 的缩放宽带，两者不重叠。 */
-  margin-right: -20px;
-  padding-right: 20px;
   overscroll-behavior: contain;
   user-select: text;
 }
@@ -104,7 +96,7 @@
 }
 
 /* 问题作正文首行：多张卡同屏时靠它区分，不做成顶栏，随内容滚走。
-   左侧竖条与贴图卡片的标题同一造型，只是缩到正文尺度。 */
+   左侧竖条与贴图卡片的标题同一造型（连颜色都取 --qq-badge），只是缩到正文尺度。 */
 .reader-question {
   position: relative;
   margin: 0 0 16px;
@@ -112,7 +104,7 @@
   font-size: var(--fs-read-text);
   font-weight: 600;
   line-height: 1.5;
-  color: var(--rd-title);
+  color: var(--qq-title, #43356f);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -126,7 +118,7 @@
   bottom: 2px;
   width: 3px;
   border-radius: 3px;
-  background: linear-gradient(180deg, var(--accent), var(--accent-strong));
+  background: var(--qq-badge, var(--accent));
 }
 
 .reader-empty {
@@ -266,7 +258,7 @@
 /* 复制/贴图的瞬时反馈：1.6s 自动消失，不占常驻空间。 */
 .reader-toast {
   position: absolute;
-  left: 20px;
+  left: 16px;
   bottom: 14px;
   z-index: 35;
   height: 26px;

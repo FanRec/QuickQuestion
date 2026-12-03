@@ -1,5 +1,5 @@
 import { writeHtml, writeImage } from "@tauri-apps/plugin-clipboard-manager";
-import type { CardTheme } from "./card-css";
+import type { CardTheme } from "./card-tokens";
 import { copyMarkdown, getExchange, getSettings } from "./api";
 import { loadPresetCss } from "./card-presets";
 import { markdownToHtml } from "./clipboard";

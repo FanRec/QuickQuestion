@@ -1,6 +1,7 @@
 import { listCardPresets, loadCardPreset, openCardPresetsDir } from "./api";
 import type { CardPresetInfo } from "./api";
 import { BUILTIN_PRESET_META, isBuiltinPresetId } from "./card-preset-meta";
+import { BUILTIN_THEME_CSS, CLASSIC_THEME_CSS } from "./card-tokens";
 
 /** 内置与本地预设共用同一种元数据形状。 */
 export type PresetInfo = CardPresetInfo;
@@ -26,6 +27,16 @@ export async function loadPresetCss(id: string): Promise<string> {
     const { getBuiltinPreset } = await import("./card-css");
     return getBuiltinPreset(id)?.css ?? "";
   }
+  return loadCardPreset(id);
+}
+
+/**
+ * 只取预设的**变量层**（--qq-*），给阅读框用：与贴图同一套色板、同一份预设，
+ * 但不需要 BASE_CARD_CSS 的骨架与 494KB 内联资产（吉祥物、字体）。
+ * 内置预设走本地常量，本地预设走后端返回的 CSS（同一份文件，贴图与阅读框共用）。
+ */
+export async function loadPresetThemeCss(id: string): Promise<string> {
+  if (isBuiltinPresetId(id)) return BUILTIN_THEME_CSS[id] ?? CLASSIC_THEME_CSS;
   return loadCardPreset(id);
 }
 

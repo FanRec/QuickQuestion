@@ -1,5 +1,6 @@
 import hljs from "highlight.js/lib/common";
-import { BASE_CARD_CSS, type CardTheme } from "./card-css";
+import { BASE_CARD_CSS } from "./card-css";
+import type { CardTheme } from "./card-tokens";
 import { escapeHtml } from "./highlight";
 import { KATEX_CSS_INLINE } from "./inline-assets";
 import { createMarkdown } from "./markdown";

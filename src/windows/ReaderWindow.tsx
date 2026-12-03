@@ -7,7 +7,11 @@ import { copyCodeFromEvent } from "../lib/code-block";
 import { clampMenuToViewport } from "../lib/menu";
 import { createReadingMarkdown } from "../lib/markdown";
 import { markdownLinkHref } from "../lib/markdown-links";
-import { errText, getExchange } from "../lib/api";
+import { errText, getExchange, getSettings } from "../lib/api";
+import { loadPresetThemeCss } from "../lib/card-presets";
+import { CLASSIC_THEME_CSS } from "../lib/card-tokens";
+import { onSettingsChanged } from "../lib/events";
+import { useThemeName } from "../lib/theme";
 import type { Exchange } from "../lib/types";
 import { questionLabel } from "../lib/types";
 import "./ReaderWindow.css";
@@ -56,6 +60,9 @@ export function ReaderWindow() {
   );
   const [exchange, setExchange] = useState<Exchange | null>(null);
   const [error, setError] = useState("");
+  // 卡片色板 = 贴图预设的变量层（--qq-*）。默认经典，设置里换了会重新拉。
+  const [palette, setPalette] = useState(CLASSIC_THEME_CSS);
+  const cardTheme = useThemeName();
   // 首帧渲染完成后才显示窗口并淡入；此前窗口是隐藏的。
   const [shown, setShown] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -107,6 +114,35 @@ export function ReaderWindow() {
     () => (exchange ? md.render(exchange.answerText) : ""),
     [exchange],
   );
+
+  // 贴图样式：读设置里的 cardPreset，换成同一套 --qq-* 变量层。
+  // 设置面板保存后会广播，已经开着的阅读框也就地跟着换。
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const settings = await getSettings();
+        const css = await loadPresetThemeCss(settings.cardPreset);
+        if (!controller.signal.aborted) setPalette(css || CLASSIC_THEME_CSS);
+      } catch {
+        // 预设被删或文件损坏（设置面板对此有同样的提示）：退回经典配色，
+        // 至少不是一张没有颜色的卡。
+        if (!controller.signal.aborted) setPalette(CLASSIC_THEME_CSS);
+      }
+    };
+    void load();
+    void onSettingsChanged(() => void load(), controller.signal);
+    return () => controller.abort();
+  }, []);
+
+  // 变量层注入 <head>。用 textContent 而不是 innerHTML：用户预设里的
+  // `</style>` 不会从标签里逃出去。
+  useEffect(() => {
+    const style = document.createElement("style");
+    style.textContent = palette;
+    document.head.appendChild(style);
+    return () => style.remove();
+  }, [palette]);
 
   // 首帧提交后再显示窗口：此时样式已加载、卡片已铺满，不会露出 WebView 白底。
   // 不能用 requestAnimationFrame：窗口尚未显示时浏览器会暂停渲染帧，回调可能永不触发。
@@ -219,27 +255,30 @@ export function ReaderWindow() {
   return (
     <div className="reader-root" onClick={() => menu && setMenu(null)}>
       <div
-        className={`reader-card${shown ? " is-ready" : ""}`}
+        className={`reader-card qq-frame${shown ? " is-ready" : ""}`}
+        data-qq-theme={cardTheme}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerLeave={onPointerLeave}
         onContextMenu={openMenu}
       >
-        <div className="reader-scroll">
-          {exchange && (
-            <div className="reader-question" title={questionLabel(exchange)}>
-              {questionLabel(exchange)}
-            </div>
-          )}
-          {error ? (
-            <div className="reader-empty">{error}</div>
-          ) : (
-            <div
-              className="markdown"
-              onClick={onBodyClick}
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
-          )}
+        <div className="reader-sheet">
+          <div className="reader-scroll">
+            {exchange && (
+              <div className="reader-question" title={questionLabel(exchange)}>
+                {questionLabel(exchange)}
+              </div>
+            )}
+            {error ? (
+              <div className="reader-empty">{error}</div>
+            ) : (
+              <div
+                className="markdown"
+                onClick={onBodyClick}
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            )}
+          </div>
         </div>
 
         <button

@@ -186,12 +186,23 @@ Markdown 渲染的五个出口（主窗口、阅读框、气泡、剪贴板、�
 只有一套，主窗口详情与阅读框共用；气泡与导出卡片的字号间距没有共同值，各自维护，
 不合并——合并只能靠变量层层覆盖，反而更难读。
 
-阅读框与贴图卡片是同一套**材质**、不是同一套版式：`.reader-card` 把卡片的色板投影成
-局部变量（`--rd-frame`/`--rd-border`/`--rd-title`），并就地覆盖 `--text-primary`、
-`--surface-sunken`、`--separator`，`.markdown` 的代码块、表格、分隔线因此自动跟上，
-样式表里不用为阅读框写分支。字阶不共享：卡片是 800px 海报（正文 20px、42/30px 圆角、
-吉祥物与装饰），阅读框正文 11.5–22px 且要跟着「正文字号」走；卡片 muted 的
-`#8d859c` 在 13px 下只有 3.1:1，所以正文色取卡片的 `#494062`，次级色留在应用里已过 AA 的值。
+阅读框**完全复用**贴图卡片的样式：色板不是抄一份，而是同一份 `--qq-*` 变量层
+（`card-tokens.ts` 的 `CLASSIC_THEME_CSS`/`PLAIN_THEME_CSS`，与导出卡片用的是同一个字符串）。
+阅读框启动时按「贴图样式」设置取到预设 CSS 并注入自己的文档，`.reader-card` 对应卡片的
+`.qq-frame`（外框渐变、`--qq-frame-bg`、`--qq-frame-radius`），`.reader-sheet` 对应
+`.qq-card`（内卡底色、`--qq-border`、`--qq-card-radius`），再在卡根上按当前明暗写
+`data-qq-theme`——因为变量是按 `.qq-frame[data-qq-theme="dark"]` 取值的。语义令牌
+（`--text-primary`/`--accent`/`--surface-sunken`/`--separator`/`--separator-strong`）就地
+投影到 `--qq-body`/`--qq-accent`/`--qq-code-bg`/`--qq-table-line`/`--qq-border`，
+`.markdown` 的代码块、表格、分隔线、引用因此自动跟上，样式表里不用为阅读框写分支。
+用户换「贴图样式」或用明暗主题时，已开着的阅读框就地换装：`onSettingsChanged` 重载
+`loadPresetThemeCss` 换掉注入的 `<style>`，`useThemeName()` 观察 `:root[data-theme]` 改
+`data-qq-theme`。
+
+与贴图的唯一差别是**尺寸**，不是颜色：卡片是 800px 海报（正文 20px、42/30px 圆角），
+阅读框是任意大小的窗口，圆角与内边距按窗口尺度收敛（`min(calc(var(--qq-frame-radius) * .62),
+26px)`），字阶走应用自己的「正文字号」档位（11.5–22px）。正文色取卡片的 `--qq-body`
+而不是 muted：卡片 muted 的 `#8d859c` 在 13px 下只有 3.1:1，次级色留在应用里已过 AA 的值。
 
 ### 6.1 贴图样式预设
 

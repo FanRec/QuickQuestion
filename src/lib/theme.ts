@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -48,4 +49,24 @@ export function watchTheme() {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     if (loadTheme() === "system") paint("system");
   });
+}
+
+/**
+ * 当前生效的明暗。卡片变量层（card-tokens）按 `.qq-frame[data-qq-theme]` 取值，
+ * 而 data-theme 只写在 :root 上，所以消费方要把同一个事实投影到自己的属性上。
+ * 跟着属性走而不是只读一次：阅读框开着的时候换主题，卡面要立刻跟上。
+ */
+export function useThemeName(): "light" | "dark" {
+  const read = (): "light" | "dark" =>
+    document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  const [name, setName] = useState(read);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setName(read()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => observer.disconnect();
+  }, []);
+  return name;
 }
