@@ -35,18 +35,19 @@ const RESIZE: [string, ResizeDir][] = [
   ["w", "West"],
   ["ne", "NorthEast"],
   ["nw", "NorthWest"],
-  ["se", "SouthEast"],
+  // 没有 se：右下角留给拖动（见 reader-grip），缩放走两条边与另外三角。
   ["sw", "SouthWest"],
 ];
 
-/** 右侧留给滚动条的条带宽度：落在里面不触发窗口拖动。 */
-const RIGHT_STRIP = 20;
+/** 关闭钮的「靠近」半径：以按钮中心为圆心，进来渐显、出去隐藏。 */
+const CLOSE_NEAR = 96;
 
 /**
  * 单条问答的阅读框。一条问答一张窗口，最多 4 张，由 lib/reader 创建。
  *
  * 界面只有卡片本身：没有顶栏、底栏、问题栏和常驻按钮。
- * 拖动走内边距环，缩放走外缘 8px，关闭钮 hover 才出现，动作收在右键菜单。
+ * 拖动走内边距环与右下角方块，缩放走四条边（角上取斜向），
+ * 关闭钮鼠标靠近才出现，动作收在右键菜单。
  */
 export function ReaderWindow() {
   const id = useMemo(
@@ -59,6 +60,10 @@ export function ReaderWindow() {
   const [shown, setShown] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  // 关闭钮是否可见：由指针到按钮的距离决定，不是悬停在按钮上。
+  const [closeNear, setCloseNear] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const closeNearRef = useRef(false);
   // 打开菜单那一刻的选区：点菜单会清掉 DOM 选区，不能等到点「复制」再读。
   const selectionRef = useRef("");
   const toastTimer = useRef<number | undefined>(undefined);
@@ -132,6 +137,8 @@ export function ReaderWindow() {
   }, [close, menu]);
 
   // 拖动：只有内边距环算把手，正文区一律留给选字与滚动。
+  // 右侧不再整条排除：滚动条本身就在 .reader-scroll 里，会被下面这一判断挡住，
+  // 再按 20px 一刀切只会把右下角的拖动也一起废掉。
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button === 1) {
       e.preventDefault();
@@ -141,9 +148,27 @@ export function ReaderWindow() {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest("[data-no-drag]") || target.closest(".reader-scroll")) return;
-    // 右侧滚动条条带内不起拖，避免按滚动条把整窗搬走。
-    if (e.clientX >= window.innerWidth - RIGHT_STRIP) return;
     void getCurrentWindow().startDragging();
+  };
+
+  // 靠近才显关闭钮。只在跨过阈值时改状态：每次 pointermove 都 setState 会让
+  // 整张卡（含渲染好的 Markdown）跟着重渲染。
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const btn = closeRef.current;
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    const near = dx * dx + dy * dy < CLOSE_NEAR * CLOSE_NEAR;
+    if (near === closeNearRef.current) return;
+    closeNearRef.current = near;
+    setCloseNear(near);
+  };
+
+  const onPointerLeave = () => {
+    if (!closeNearRef.current) return;
+    closeNearRef.current = false;
+    setCloseNear(false);
   };
 
   const openMenu = (e: React.MouseEvent) => {
@@ -196,6 +221,8 @@ export function ReaderWindow() {
       <div
         className={`reader-card${shown ? " is-ready" : ""}`}
         onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerLeave={onPointerLeave}
         onContextMenu={openMenu}
       >
         <div className="reader-scroll">
@@ -216,18 +243,21 @@ export function ReaderWindow() {
         </div>
 
         <button
+          ref={closeRef}
           type="button"
-          className="reader-close"
+          className={`reader-close${closeNear ? " is-near" : ""}`}
           data-no-drag
           title="关闭（Esc）"
           aria-label="关闭"
           onClick={close}
         >
-          <svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true">
+          {/* 两笔故意不等斜率（0.71 与 -1.16）、不等长，整笔再歪 5° 放着：
+              交叉点不在正中，像随手划的叉。 */}
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
             <path
-              d="M6 6l12 12M18 6L6 18"
+              d="M4.8 6.6l14.4 10.2M18.8 4.8L6.2 19.4"
               stroke="currentColor"
-              strokeWidth="2.2"
+              strokeWidth="3.4"
               strokeLinecap="round"
               fill="none"
             />
@@ -248,6 +278,9 @@ export function ReaderWindow() {
             }}
           />
         ))}
+
+        {/* 右下角方块：按住拖窗。没有 data-no-drag，pointerdown 冒泡到卡片即可。 */}
+        <div className="reader-grip" />
 
         {menu && (
           <div
