@@ -1,6 +1,6 @@
 /* 阅读框：界面上只有一张卡片。
-   没有顶栏、底栏、问题栏与常驻按钮——拖动靠内边距环，缩放靠外缘 8px，
-   关闭钮 hover 才出现，动作在右键菜单里。
+   没有顶栏、底栏、问题栏与常驻按钮——拖动靠内边距环，缩放靠外缘热区，
+   关闭钮鼠标靠近才出现，动作在右键菜单里。
    正文排版与字号走 styles/markdown.css 的 .markdown 基线，与主窗口同一套阅读尺度。 */
 
 .reader-root {
@@ -9,32 +9,68 @@
   background: transparent;
 }
 
+/* 局部色板：与贴图卡片（lib/card-css.ts 的 classic 预设）同一套材质——
+   淡紫调渐变、紫调描边、顶部一道高光。
+   卡片是 800px 海报尺度（20px 正文、42/30px 圆角、48px 内边距、吉祥物与装饰），
+   阅读框是可变尺寸窗口（正文 11.5~22px，最小 320×200），所以只共享色相与材质，
+   不共享字阶与内边距。
+   文字色取卡片正文色；卡片的 muted(#8d859c) 在 13px 下只有 3.1:1，
+   这里改用应用里已过 AA 的次级色，色相仍在同一族。
+   覆盖语义令牌而不是给每个子元素重写颜色：.markdown 的代码块、表格、分隔线
+   因此自动跟着换，样式表里不用为阅读框写分支。 */
+.reader-card {
+  --rd-frame: linear-gradient(165deg, #ffffff 0%, #fdfbff 52%, #f9f6ff 100%);
+  /* 卡片那边用 .15 的描边配 46px 投影；无边框窗口画不出外阴影（卡片正好铺满窗口，
+     阴影会被裁掉），所以描边略加重一点，独自承担边界。 */
+  --rd-border: rgba(124, 92, 232, 0.18);
+  --rd-sheen: rgba(255, 255, 255, 0.9);
+  --rd-title: #43356f;
+  --text-primary: #494062;
+  --surface: #ffffff;
+  --surface-sunken: #f4f1ff;
+  --separator: rgba(124, 92, 232, 0.14);
+  --separator-strong: rgba(124, 92, 232, 0.24);
+}
+
+:root[data-theme="dark"] .reader-card {
+  --rd-frame: linear-gradient(165deg, #22202e 0%, #1c1a26 58%, #242134 100%);
+  --rd-border: rgba(167, 139, 250, 0.24);
+  --rd-sheen: rgba(255, 255, 255, 0.06);
+  --rd-title: #eae3ff;
+  --text-primary: #d7d1e5;
+  --surface: #21202c;
+  --surface-sunken: #2a2740;
+  --separator: rgba(167, 139, 250, 0.18);
+  --separator-strong: rgba(167, 139, 250, 0.3);
+}
+
 .reader-card {
   position: relative;
   width: 100%;
   height: 100%;
-  padding: 28px 32px;
+  padding: 26px 30px;
   box-sizing: border-box;
-  border-radius: 14px;
-  background: var(--surface);
-  /* 无外阴影：无边框窗口在当前平台拿不到可靠的阴影，1px 描边负责边界。 */
-  border: 1px solid var(--separator-strong);
+  border-radius: 20px;
+  background: var(--rd-frame);
+  border: 1px solid var(--rd-border);
+  box-shadow: inset 0 1px 0 var(--rd-sheen);
   overflow: hidden;
   color: var(--text-primary);
+  /* 从右下角长出来：那一角正好落在气泡的放大按钮上。 */
+  transform-origin: right bottom;
   /* 内容未就绪前整卡透明：窗口可以先显示、先定位，但不会闪一张空白卡。 */
   opacity: 0;
-  cursor: grab;
 }
 
 .reader-card.is-ready {
   opacity: 1;
-  animation: reader-in 160ms var(--ease);
+  animation: reader-in 200ms var(--ease);
 }
 
 @keyframes reader-in {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.94);
   }
 }
 
@@ -42,13 +78,12 @@
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  /* 负外边距把滚动槽推进内边距：滚动条距窗口右缘 12px，
-     正文仍距右缘 32px，两者都不会压到 8px 的缩放带。 */
+  /* 负外边距把滚动槽推进内边距：滚动条距窗口右缘 10px，
+     正好接住 10px 的缩放宽带，两者不重叠。 */
   margin-right: -20px;
   padding-right: 20px;
   overscroll-behavior: contain;
   user-select: text;
-  cursor: auto;
 }
 
 .reader-scroll::-webkit-scrollbar {
@@ -61,22 +96,37 @@
 
 .reader-scroll::-webkit-scrollbar-thumb {
   background: var(--separator-strong);
-  border-radius: 2px;
+  border-radius: 999px;
 }
 
 .reader-scroll:hover::-webkit-scrollbar-thumb {
   background: var(--text-tertiary);
 }
 
-/* 问题作正文首行：多张卡同屏时靠它区分，不做成顶栏，随内容滚走。 */
+/* 问题作正文首行：多张卡同屏时靠它区分，不做成顶栏，随内容滚走。
+   左侧竖条与贴图卡片的标题同一造型，只是缩到正文尺度。 */
 .reader-question {
+  position: relative;
   margin: 0 0 16px;
+  padding-left: 12px;
   font-size: var(--fs-read-text);
+  font-weight: 600;
   line-height: 1.5;
-  color: var(--text-secondary);
+  color: var(--rd-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.reader-question::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-strong));
 }
 
 .reader-empty {
@@ -88,40 +138,54 @@
   font-size: 13px;
 }
 
+/* 关闭钮：只有一笔手写的叉，没有底盘、没有描边。
+   两笔各自歪一点、长短不一，交叉点也不在正中——比对称的 × 更像随手划的。
+   默认不可见，指针进到 96px 内才弹出（proximity 由 ReaderWindow 计算，不是 hover）：
+   常驻会挡住右上角的拖动手势。 */
 .reader-close {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 30;
-  width: 22px;
-  height: 22px;
+  top: 9px;
+  right: 9px;
+  /* 高于缩放宽带：按钮一旦出现，点击优先于缩放。 */
+  z-index: 45;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface);
-  border: 1px solid var(--separator);
-  color: var(--text-tertiary);
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
   opacity: 0;
-  /* 不可见时不接收点击：否则在右上角拖窗口会误触关窗。 */
+  transform: scale(0.7) rotate(-12deg);
   pointer-events: none;
-  transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease),
-    background var(--dur) var(--ease);
+  transition: opacity 140ms var(--ease), color var(--dur) var(--ease),
+    transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.reader-card:hover .reader-close,
+.reader-close.is-near,
 .reader-close:focus-visible {
-  opacity: 0.9;
+  opacity: 1;
+  /* 停在一个歪角上：正的 × 太像系统图标，歪一点才像手画的。 */
+  transform: rotate(5deg);
   pointer-events: auto;
 }
 
 .reader-close:hover {
   color: var(--text-primary);
-  background: var(--surface-hover);
+  transform: rotate(10deg) scale(1.08);
 }
 
-/* 缩放手柄：只有光标变化，没有可见图形。 */
+.reader-close:active {
+  transform: rotate(5deg) scale(0.9);
+}
+
+/* 缩放热区：只有位置，没有图形。
+   指针用 CSS 的关键字，但落到 Windows 上就是系统的缩放指针（user32 那套），
+   和按住后原生缩放环里的指针一致，不会在按下时跳一下。
+   卡面本身刻意不设 cursor：设成 grab 会让整个拖动过程都挂着 Chromium 自绘的
+   手形指针，而系统拖动时本来是普通箭头——两个指针来回切换才是难看的根源。 */
 .reader-rz {
   position: fixed;
   z-index: 40;
@@ -129,66 +193,74 @@
 
 .reader-rz--n {
   top: 0;
-  left: 14px;
-  right: 14px;
-  height: 8px;
+  left: 0;
+  right: 0;
+  height: 10px;
   cursor: ns-resize;
 }
 
 .reader-rz--s {
   bottom: 0;
-  left: 14px;
-  right: 14px;
-  height: 8px;
+  left: 0;
+  right: 0;
+  height: 10px;
   cursor: ns-resize;
 }
 
 .reader-rz--e {
-  top: 14px;
+  top: 0;
   right: 0;
-  bottom: 14px;
-  width: 8px;
+  bottom: 0;
+  width: 10px;
   cursor: ew-resize;
 }
 
 .reader-rz--w {
-  top: 14px;
+  top: 0;
   left: 0;
-  bottom: 14px;
-  width: 8px;
+  bottom: 0;
+  width: 10px;
   cursor: ew-resize;
 }
 
+/* 角上的手柄压在长条之上：同一像素既在横带又在竖带里时，取斜向。 */
 .reader-rz--ne {
   top: 0;
   right: 0;
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
+  z-index: 41;
   cursor: nesw-resize;
 }
 
 .reader-rz--nw {
   top: 0;
   left: 0;
-  width: 14px;
-  height: 14px;
-  cursor: nwse-resize;
-}
-
-.reader-rz--se {
-  bottom: 0;
-  right: 0;
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
+  z-index: 41;
   cursor: nwse-resize;
 }
 
 .reader-rz--sw {
   bottom: 0;
   left: 0;
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
+  z-index: 41;
   cursor: nesw-resize;
+}
+
+/* 右下角方块：按住拖窗，不缩放（缩放走四条边）。
+   它压在 s/e 两条缩放带的末端上，把这一角留给移动；没有 data-no-drag，
+   pointerdown 冒泡到卡片就是 startDragging。 */
+.reader-grip {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  z-index: 42;
 }
 
 /* 复制/贴图的瞬时反馈：1.6s 自动消失，不占常驻空间。 */
@@ -222,5 +294,9 @@
   .reader-card.is-ready,
   .reader-toast {
     animation: none;
+  }
+
+  .reader-close {
+    transition: opacity 120ms var(--ease);
   }
 }
