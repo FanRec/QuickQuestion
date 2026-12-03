@@ -299,16 +299,13 @@
   cursor: nesw-resize;
 }
 
-/* 右下角方块：按住拖窗，不缩放（缩放走四条边）。
-   它压在 s/e 两条缩放带的末端上，把这一角留给移动；没有 data-no-drag，
-   pointerdown 冒泡到卡片就是 startDragging。 */
-.reader-grip {
-  position: fixed;
-  right: 0;
+.reader-rz--se {
   bottom: 0;
-  width: 22px;
-  height: 22px;
-  z-index: 42;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  z-index: 41;
+  cursor: nwse-resize;
 }
 
 /* 复制/贴图的瞬时反馈：1.6s 自动消失，不占常驻空间。 */

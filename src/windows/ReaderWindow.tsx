@@ -39,18 +39,42 @@ const RESIZE: [string, ResizeDir][] = [
   ["w", "West"],
   ["ne", "NorthEast"],
   ["nw", "NorthWest"],
-  // 没有 se：右下角留给拖动（见 reader-grip），缩放走两条边与另外三角。
+  ["se", "SouthEast"],
   ["sw", "SouthWest"],
 ];
 
 /** 关闭钮的「靠近」半径：以按钮中心为圆心，进来渐显、出去隐藏。 */
 const CLOSE_NEAR = 96;
 
+/** 按下即选字的元素：正文里真正承载文字的那些。其余位置（边框、装饰、问题行、
+ *  块与块之间的空白）按下就是拖窗。`.katex` 是公式，选中它是常见需求；
+ *  链接不列在这里——它由上一条 `button, a` 守卫挡住（要保 click）。 */
+const TEXT = [
+  "p",
+  "li",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "blockquote",
+  "td",
+  "th",
+  "pre",
+  "code",
+  "strong",
+  "em",
+  ".katex",
+]
+  .map((s) => `.markdown ${s}`)
+  .join(",");
+
 /**
  * 单条问答的阅读框。一条问答一张窗口，最多 4 张，由 lib/reader 创建。
  *
  * 界面只有卡片本身：没有顶栏、底栏、问题栏和常驻按钮。
- * 拖动走内边距环与右下角方块，缩放走四条边（角上取斜向），
+ * 拖动走「正文文字以外的一切」，缩放走四条边与四个角，
  * 关闭钮鼠标靠近才出现，动作收在右键菜单。
  */
 export function ReaderWindow() {
@@ -172,18 +196,33 @@ export function ReaderWindow() {
     return () => window.removeEventListener("keydown", onKey);
   }, [close, menu]);
 
-  // 拖动：只有内边距环算把手，正文区一律留给选字与滚动。
-  // 右侧不再整条排除：滚动条本身就在 .reader-scroll 里，会被下面这一判断挡住，
-  // 再按 20px 一刀切只会把右下角的拖动也一起废掉。
+  // 拖动：除了「正文里能被选中的文字」，卡上任何地方按下都能拖。
+  // 边框、装饰层、问题行、正文块之间的空白、内容不满一屏时的下方空白都是把手；
+  // 文字上按下仍然是选字——阅读窗口里「在文字上拖 = 选中」是本能，不该为了拖窗
+  // 先让用户按修饰键。想从正文拖就按住 Shift（Shift 在这里读作「我要拖窗」，
+  // 不再扩展选区）。
+  //
+  // 为什么不用右键：Win32 的窗口移动环是左键驱动的，tao 走的正是
+  // ReleaseCapture + PostMessage(WM_NCLBUTTONDOWN, HTCAPTION)，从右键发起会停在
+  // 那里等左键松开——表现为窗口跟着鼠标直到你随便点一下左键。中键同理，已删。
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button === 1) {
-      e.preventDefault();
-      void getCurrentWindow().startDragging();
-      return;
-    }
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
-    if (target.closest("[data-no-drag]") || target.closest(".reader-scroll")) return;
+    if (target.closest("[data-no-drag]")) return;
+    // 按在卡上任何地方都收起菜单：拖动抢走鼠标捕获后不会再有点击事件，
+    // 原先挂在根节点的 onClick 收不到，只能在这里收。
+    setMenu(null);
+    // 按钮与链接必须让开：拖动是在 pointerdown 里立刻发起的，抢走鼠标捕获后
+    // 后续的 click 就不会来了（代码块的「复制」首当其冲）。
+    if (target.closest("button, a")) return;
+    // 原生滚动条不是 DOM 子元素，按住滚动条时事件落在 .reader-scroll 自己身上。
+    // 不排除这一条，掐住滚动条也会把窗口拖走。
+    const scroll = target.closest(".reader-scroll");
+    if (scroll) {
+      const rect = scroll.getBoundingClientRect();
+      if (e.clientX - rect.left >= scroll.clientWidth) return;
+    }
+    if (!e.shiftKey && target.closest(TEXT)) return;
     void getCurrentWindow().startDragging();
   };
 
@@ -253,7 +292,7 @@ export function ReaderWindow() {
   };
 
   return (
-    <div className="reader-root" onClick={() => menu && setMenu(null)}>
+    <div className="reader-root">
       <div
         className={`reader-card qq-frame${shown ? " is-ready" : ""}`}
         data-qq-theme={cardTheme}
@@ -321,9 +360,6 @@ export function ReaderWindow() {
             }}
           />
         ))}
-
-        {/* 右下角方块：按住拖窗。没有 data-no-drag，pointerdown 冒泡到卡片即可。 */}
-        <div className="reader-grip" />
 
         {menu && (
           <div
