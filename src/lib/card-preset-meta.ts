@@ -1,6 +1,6 @@
 /**
  * 内置预设的轻量元数据。刻意不 import card-css.ts：
- * 后者内联了字体与吉祥物（约 483KB），只能在真正渲染贴片时加载。
+ * 后者内联了字体与吉祥物（约 494KB），只能在真正渲染贴片时加载。
  */
 export interface CardPresetMeta {
   id: string;

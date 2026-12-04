@@ -15,7 +15,7 @@ import {
   onRefresh,
 } from "../lib/events";
 import type { Exchange } from "../lib/types";
-import { questionLabel } from "../lib/types";
+import { dateOf, questionLabel, timeOf } from "../lib/types";
 import mascot from "../assets/mascot.png";
 import {
   HISTORY_H,
@@ -225,17 +225,6 @@ export function PanelWindow() {
     }, ac.signal);
     return () => ac.abort();
   }, [loadHistory]);
-
-  const timeOf = (ts: number) => {
-    const d = new Date(ts);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  };
-
-  const dateOf = (ts: number) => {
-    const d = new Date(ts);
-    return `${d.getMonth() + 1}月${d.getDate()}日`;
-  };
 
   const copyItem = async (id: string) => {
     try {
