@@ -161,6 +161,9 @@ export function SettingsPanel() {
         try {
           const css = await loadPresetCss(preset.id);
           const image = await markdownToPng(PREVIEW_QUESTION, PREVIEW_ANSWER, previewTheme, css);
+          // cleanup 可能就发生在上面两次 await 期间。此时若已取消，绝不能
+          // 再创建 blob：cleanup 已遍历过 created，这里新建的 url 永不 revoke。
+          if (cancelled) break;
           const url = URL.createObjectURL(new Blob([image.bytes], { type: "image/png" }));
           created.push(url);
           urls[preset.id] = url;

@@ -262,12 +262,14 @@ async fn send_inner(
     session_id: String,
     new_session: bool,
 ) -> Result<SendResult, AppError> {
+    // 复位必须早于 ensure_cdp：冷启动期间 state.cdp 为 None，cancel_message 会
+    // 阻塞在 cdp 锁上，等连接建成才置位。若建连之后才 reset，就会把这枚刚置位的
+    // 取消标志清掉，准备期的「打断」静默失效、回复照常落库。
+    // 冷启动时这里没有旧连接可复位——新建的 CdpClient 标志本就是 false。
+    if let Some(cdp) = state.cdp.lock().await.as_ref() {
+        cdp.reset_cancel();
+    }
     let cdp = state.ensure_cdp().await?;
-    // 取消标志必须在发送准备期的等待之前重置：原先在 subscribe 之后才 reset，
-    // 用户在导航/开关同步期间点「打断」置位的 cancelled 会被吞掉，导致回复照常
-    // 落库、前端却已退出 stream 态而全程丢弃事件。冷启动连接期 cancel 本就拿不到
-    // cdp，无需覆盖；此处重置后，后续所有准备期等待中的取消都能生效。
-    cdp.reset_cancel();
     // 设置整轮只读一次：quiet_ms / system_prompt / last_session_id 同源，
     // 避免发送过程中多次读盘拿到不一致的快照。
     let settings = state.config.load();
@@ -615,6 +617,11 @@ pub async fn switch_session(
         return Err(AppError::msg("该会话尚未绑定网页会话，无法接续。".to_string()));
     }
     let cdp = state.ensure_cdp().await?;
+    // 冷启动准备可能耗时数十秒：入口检查之后仍可能开始发送，导航前再确认一次。
+    // 与 open_login_window 同理，导航重建 DOM 会摧毁正在轮询的回复。
+    if state.sending.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(AppError::msg(BUSY_MSG));
+    }
     // 已在目标会话就不重复导航：导航本身要等输入框就绪，能省则省。
     let current_chat_id = cdp.current_chat_id().await.unwrap_or_default();
     if needs_navigate(&current_chat_id, &session.deepseek_chat_id) {
@@ -746,23 +753,26 @@ pub fn get_settings(state: State<'_, Arc<AppState>>) -> crate::config::Settings 
 /// 只接受用户可编辑的白名单字段：last_session_id 的单一写权在后端
 /// （remember_session / 发送成功后），前端传来的任何快照都不得覆盖它。
 /// 设置页挂载时读一次快照，期间若悬浮球发送或主窗口切会话改了恢复点，
-/// 保存时旧快照会把恢复点冲回旧会话——这里从后端根治。
+/// 保存时旧快照会把恢复点冲回旧会话——白名单从后端根治。
+///
+/// 合并整体走 config.update 的写锁：load→改→save 必须原子，否则期间并发的
+/// set_last_session / set_skipped_version 会被这份旧快照覆盖。
 #[tauri::command]
 pub fn update_settings(
     state: State<'_, Arc<AppState>>,
     settings: crate::config::Settings,
 ) -> Result<(), AppError> {
-    let mut current = state.config.load();
-    current.browser_port = settings.browser_port;
-    current.quiet_ms = settings.quiet_ms;
-    current.system_prompt = settings.system_prompt;
-    current.hotkey = settings.hotkey;
-    current.bubble_hide_secs = settings.bubble_hide_secs;
-    current.popup_hide_secs = settings.popup_hide_secs;
-    current.card_preset = settings.card_preset;
-    // current.last_session_id 保持不变：它是后端专属的恢复点。
-    // current.skipped_version 同理：单一写入口是 skip_update。
-    state.config.save(&current)
+    state.config.update(|current| {
+        current.browser_port = settings.browser_port;
+        current.quiet_ms = settings.quiet_ms;
+        current.system_prompt = settings.system_prompt;
+        current.hotkey = settings.hotkey;
+        current.bubble_hide_secs = settings.bubble_hide_secs;
+        current.popup_hide_secs = settings.popup_hide_secs;
+        current.card_preset = settings.card_preset;
+        // current.last_session_id 保持不变：它是后端专属的恢复点。
+        // current.skipped_version 同理：单一写入口是 skip_update。
+    })
 }
 
 /// 检查更新的结论。`url` 由后端给出固定地址，前端不得自行拼接 tag——

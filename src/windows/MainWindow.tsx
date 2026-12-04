@@ -22,7 +22,7 @@ import {
   sendMessage,
   switchSession,
 } from "../lib/api";
-import { onActive, onRefresh, onSelect, onStream } from "../lib/events";
+import { emitRefresh, onActive, onRefresh, onSelect, onStream } from "../lib/events";
 import { hasImageFiles, savePastedImages } from "../lib/paste";
 import type { Exchange, Session } from "../lib/types";
 import { formatTime, questionLabel } from "../lib/types";
@@ -75,6 +75,12 @@ export function MainWindow() {
   const scrollRef = useRef<HTMLDivElement>(null);
   // 后端 stream 是全局广播：只接受本窗口这一轮的 exchangeId。
   const pendingExchangeIdRef = useRef<string | null>(null);
+  // 用户手动改选中的代次。done 回调的 loadAll 是异步往返，期间用户点了左栏
+  // 另一条，回来后不能把焦点拽回本轮问答——比代次即可，不用比较 id。
+  const selectionVersionRef = useRef(0);
+  const markUserSelection = () => {
+    selectionVersionRef.current += 1;
+  };
 
   const loadSessions = useCallback(async () => {
     try {
@@ -198,6 +204,7 @@ export function MainWindow() {
         setPanel("list");
         void getExchange(id).then((hit) => {
           if (hit) {
+            markUserSelection();
             setCurrentId(hit.sessionId);
             setSelectedId(hit.id);
             setExpanded(new Set([hit.sessionId]));
@@ -235,14 +242,23 @@ export function MainWindow() {
           setStreamAnswer("");
           // 只把依赖新数据的选中定位放进异步；加代次校验：若期间已开新一轮
           // （send 会把 pendingExchangeIdRef 置 null），放弃本轮旧回调。
+          // 另外比对选中版本：往返期间用户点了左栏另一条，就尊重那次手动选择，
+          // 不把焦点拽回本轮问答（§3.1：selectedId 由用户浏览焦点驱动）。
+          const versionAtDone = selectionVersionRef.current;
           void loadAll().then(() => {
             if (streamingRef.current || pendingExchangeIdRef.current !== payload.exchangeId) return;
+            if (selectionVersionRef.current !== versionAtDone) return;
             setSelectedId(payload.exchangeId);
           });
           void loadSessions();
         } else {
           streamingRef.current = false;
           setStreaming(false);
+          // 错误提示（尤其是 loginRequired 的「去登录」按钮）要常驻到用户操作，
+          // 所以只清掉上一次成功提示的 timer，不再排新的——否则那枚旧 timer
+          // 到点会把错误连同按钮一起抹掉，用户失去登录引导。
+          window.clearTimeout(noticeTimerRef.current);
+          noticeTimerRef.current = undefined;
           setNotice({ text: payload.message, kind: "error", code: payload.kind });
         }
       }, ac.signal),
@@ -257,6 +273,7 @@ export function MainWindow() {
   }, [selectedId]);
 
   const selectExchange = (sessionId: string, exchangeId: string) => {
+    markUserSelection();
     setCurrentId(sessionId);
     setSelectedId(exchangeId);
     // 从搜索结果定位时，目标会话可能是折叠的；展开它，否则清空搜索后左栏看不到选中项。
@@ -270,6 +287,7 @@ export function MainWindow() {
   // 空会话没有问答，selectedId 置空，右栏走 detail-empty。
   const focusSession = (sessionId: string) => {
     const mine = bySession.get(sessionId) ?? [];
+    markUserSelection();
     setCurrentId(sessionId);
     setSelectedId(mine.length ? mine[mine.length - 1].id : null);
     setNotice(null);
@@ -302,7 +320,9 @@ export function MainWindow() {
   const removeSession = async (id: string) => {
     setMenu(null);
     try {
+      markUserSelection();
       await deleteSession(id);
+      void emitRefresh();
       await Promise.all([loadSessions(), loadAll()]);
       if (currentId === id) {
         setCurrentId(null);
@@ -316,7 +336,9 @@ export function MainWindow() {
   const removeExchange = async (id: string) => {
     setMenu(null);
     try {
+      markUserSelection();
       await deleteExchange(id);
+      void emitRefresh();
       if (selectedId === id) setSelectedId(null);
       await loadAll();
     } catch (e) {

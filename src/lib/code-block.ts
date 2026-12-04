@@ -1,6 +1,23 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 
+// 复位定时器按按钮记账：1.5s 内连点两次时，第一次的 timer 不能把第二次的
+// 「已复制」提前清掉。按钮被移除后条目随 GC 回收，无需显式清理。
+const feedbackTimers = new WeakMap<HTMLButtonElement, number>();
+
+function resetFeedbackLater(btn: HTMLButtonElement, delay: number) {
+  const prev = feedbackTimers.get(btn);
+  if (prev !== undefined) window.clearTimeout(prev);
+  feedbackTimers.set(
+    btn,
+    window.setTimeout(() => {
+      btn.textContent = "复制";
+      btn.classList.remove("is-copied", "is-error");
+      feedbackTimers.delete(btn);
+    }, delay),
+  );
+}
+
 /**
  * 代码块复制按钮的点击委托。主窗口与阅读框共用。
  *
@@ -15,20 +32,16 @@ export function copyCodeFromEvent(e: ReactMouseEvent<HTMLElement>): boolean {
   const code = btn.closest(".code-block")?.querySelector("code")?.textContent ?? "";
   void writeText(code).then(
     () => {
+      btn.classList.remove("is-error");
       btn.textContent = "已复制";
       btn.classList.add("is-copied");
-      window.setTimeout(() => {
-        btn.textContent = "复制";
-        btn.classList.remove("is-copied");
-      }, 1500);
+      resetFeedbackLater(btn, 1500);
     },
     () => {
+      btn.classList.remove("is-copied");
       btn.textContent = "复制失败";
       btn.classList.add("is-error");
-      window.setTimeout(() => {
-        btn.textContent = "复制";
-        btn.classList.remove("is-error");
-      }, 3000);
+      resetFeedbackLater(btn, 3000);
     },
   );
   return true;

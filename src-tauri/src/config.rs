@@ -138,6 +138,20 @@ impl ConfigService {
         self.save_inner(settings)
     }
 
+    /// 在写锁内完成 read-modify-write：供多字段合并使用。
+    /// 调用点只负责挑选字段（白名单），原子性由这里保证——否则
+    /// 调用点裸 load→改→save 会与 set_last_session / set_skipped_version
+    /// 并发，旧快照把刚写入的后端专属字段冲掉。
+    pub fn update<F>(&self, change: F) -> Result<(), AppError>
+    where
+        F: FnOnce(&mut Settings),
+    {
+        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut settings = self.load_inner();
+        change(&mut settings);
+        self.save_inner(&settings)
+    }
+
     /// 不加锁的实际写盘；只供已持有 write_lock 的方法调用，避免嵌套死锁。
     fn save_inner(&self, settings: &Settings) -> Result<(), AppError> {
         let settings = normalize(settings.clone());
