@@ -148,7 +148,10 @@ export async function openReader(
     // 否则会在 (0,0) 闪一帧。
     visible: false,
     focus: false,
+    // 保留自绘八向缩放；但不能给 OS 可最大化的窗口样式，否则拖到屏幕边缘时
+    // Windows Snap / macOS zoom 会接管原生移动环把阅读框放大。
     resizable: true,
+    maximizable: false,
     decorations: false,
     transparent: true,
     alwaysOnTop: true,
