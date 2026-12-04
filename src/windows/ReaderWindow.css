@@ -131,8 +131,15 @@
 .reader-scroll {
   --scroll-w: 8px;
   --scroll-bar: 3px;
-  --scroll-thumb: color-mix(in srgb, var(--qq-accent) 20%, transparent);
-  --scroll-thumb-hover: color-mix(in srgb, var(--qq-accent) 46%, transparent);
+  --scroll-thumb: var(--separator-strong);
+  --scroll-thumb-hover: var(--text-tertiary);
+}
+
+@supports (background: color-mix(in srgb, red 28%, transparent)) {
+  .reader-scroll {
+    --scroll-thumb: color-mix(in srgb, var(--qq-accent) 20%, transparent);
+    --scroll-thumb-hover: color-mix(in srgb, var(--qq-accent) 46%, transparent);
+  }
 }
 
 /* 问题作正文首行：多张卡同屏时靠它区分，不做成顶栏，随内容滚走。

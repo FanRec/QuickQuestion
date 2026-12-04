@@ -710,7 +710,7 @@ export function MainWindow() {
                 <div className="detail-composer">
                   <textarea
                   ref={composerRef}
-                  className="main-input"
+                  className="main-input qq-scroll"
                   rows={1}
                   placeholder="提问…（Shift+Enter 换行）"
                   value={draft}

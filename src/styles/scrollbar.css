@@ -5,34 +5,68 @@
 
    为什么用「同色相、不同透明度」而不是「灰 → 深灰」：后者在悬停时像换了一根条，
    就是突兀感的来源。透明边框 + background-clip 是内缩技巧——命中区保留原宽度，
-   可见的只有中间那条细线；各表面可用 --scroll-w / --scroll-bar 保留自己的粗细。 */
+   可见的只有中间那条细线；各表面可用 --scroll-w / --scroll-bar 保留自己的粗细。
+   半透明色用 @supports 包一层：不支持 color-mix 的 WebView 保留灰 → 深灰回退。
+   不能靠 background 连写两遍——自定义属性代入失败时前一条不会被启用。
 
-.qq-scroll {
+   横向滚动容器（宽表、长代码、公式）进同一个选择器组：滚动条是同一根，
+   不该因为方向不同就冒出另一套系统灰条。 */
+
+.qq-scroll,
+.table-wrap,
+.markdown pre,
+.composer-bubble-md pre,
+.katex-display {
   --scroll-w: 6px;
   --scroll-bar: 3px;
-  --scroll-thumb: color-mix(in srgb, var(--text-tertiary) 28%, transparent);
-  --scroll-thumb-hover: color-mix(in srgb, var(--text-tertiary) 58%, transparent);
+  --scroll-thumb: var(--separator-strong);
+  --scroll-thumb-hover: var(--text-tertiary);
 }
 
-.qq-scroll::-webkit-scrollbar {
+@supports (background: color-mix(in srgb, red 28%, transparent)) {
+  .qq-scroll,
+  .table-wrap,
+  .markdown pre,
+  .composer-bubble-md pre,
+  .katex-display {
+    --scroll-thumb: color-mix(in srgb, var(--text-tertiary) 28%, transparent);
+    --scroll-thumb-hover: color-mix(in srgb, var(--text-tertiary) 58%, transparent);
+  }
+}
+
+.qq-scroll::-webkit-scrollbar,
+.table-wrap::-webkit-scrollbar,
+.markdown pre::-webkit-scrollbar,
+.composer-bubble-md pre::-webkit-scrollbar,
+.katex-display::-webkit-scrollbar {
   width: var(--scroll-w);
+  height: var(--scroll-w);
 }
 
-.qq-scroll::-webkit-scrollbar-track {
+.qq-scroll::-webkit-scrollbar-track,
+.table-wrap::-webkit-scrollbar-track,
+.markdown pre::-webkit-scrollbar-track,
+.composer-bubble-md pre::-webkit-scrollbar-track,
+.katex-display::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.qq-scroll::-webkit-scrollbar-thumb {
+.qq-scroll::-webkit-scrollbar-thumb,
+.table-wrap::-webkit-scrollbar-thumb,
+.markdown pre::-webkit-scrollbar-thumb,
+.composer-bubble-md pre::-webkit-scrollbar-thumb,
+.katex-display::-webkit-scrollbar-thumb {
   border: calc((var(--scroll-w) - var(--scroll-bar)) / 2) solid transparent;
   background-clip: padding-box;
   border-radius: 999px;
-  /* 老 WebView 没有 color-mix 时退回原来的观感，而不是让滚动条消失。 */
-  background: var(--separator-strong);
   background: var(--scroll-thumb);
   transition: background-color 160ms var(--ease);
 }
 
-.qq-scroll:hover::-webkit-scrollbar-thumb {
-  background: var(--text-tertiary);
+.qq-scroll:hover::-webkit-scrollbar-thumb,
+.table-wrap:hover::-webkit-scrollbar-thumb,
+.markdown pre:hover::-webkit-scrollbar-thumb,
+.composer-bubble-md pre:hover::-webkit-scrollbar-thumb,
+.katex-display:hover::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb-hover);
 }
